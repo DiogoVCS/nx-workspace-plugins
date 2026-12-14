@@ -1,1 +1,1 @@
-const variable = "<%= projectName %>";
+export const projectName = '<%= projectName %>';

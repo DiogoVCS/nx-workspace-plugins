@@ -1,21 +1,13 @@
-import {ServeExecutorSchema} from './schema';
-import {execSync} from "child_process";
-import * as dotenv from 'dotenv';
-import {getPackageManagerCommand, logger} from "@nrwl/devkit";
+import { ServeExecutorSchema } from './schema';
+import { execSync } from 'child_process';
+import { getPackageManagerCommand } from '@nrwl/devkit';
+import { readEnvFile } from '../../utils/env-file';
 
 export default async function runExecutor(options: ServeExecutorSchema) {
   const packageManager = getPackageManagerCommand();
 
   if (options.envFile) {
-    const envConfig = dotenv.config({path: `./${options.envFile}`})
-
-    if (envConfig.error) {
-      logger.warn(`Error reading .env file: ${envConfig.error}`);
-    } else if (envConfig.parsed) {
-      for (const key of Object.keys(envConfig.parsed)) {
-        process.env[key] = envConfig.parsed[key]
-      }
-    }
+    Object.assign(process.env, readEnvFile(options.envFile));
   }
 
   //FIXME:
@@ -23,5 +15,20 @@ export default async function runExecutor(options: ServeExecutorSchema) {
   //   serveCommand += ` --port ${options.port}`
   // }
 
-  execSync(packageManager.run("ts-node-dev", `--project ${options.tsConfigPath} --log-error --watch ${options.rootPath} ${options.mainPath}`), {stdio: [0, 1, 2]});
+  const serveCommand = packageManager.run(
+    'ts-node-dev',
+    `--project "${options.tsConfigPath}" --log-error --watch "${options.rootPath}" "${options.mainPath}"`
+  );
+
+  try {
+    execSync(serveCommand, { stdio: [0, 1, 2] });
+  } catch (e) {
+    return {
+      success: false,
+    };
+  }
+
+  return {
+    success: true,
+  };
 }
