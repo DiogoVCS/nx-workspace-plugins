@@ -2,7 +2,8 @@
   "schematics": {
     "update-1.0.0": {
       "version": "1.0.0",
-      "description": "update-1.0.0",
+      "cli": "nx",
+      "description": "Adds the start target, moves to tsconfig.app.json and jest.config.ts, and removes Babel",
       "factory": "./src/migrations/update-1-0-0/update-1-0-0"
     }
   },

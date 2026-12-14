@@ -1,31 +1,49 @@
-import {BuildExecutorSchema} from './schema';
-import {execSync} from "child_process";
-import {copyFileSync, existsSync, mkdirSync, readdirSync, statSync} from "fs"
-import {detectPackageManager, getPackageManagerCommand, logger} from "@nrwl/devkit";
-import {replaceTscAliasPaths,} from 'tsc-alias';
-import * as path from "path";
-import {PackageManagerCommands} from "nx/src/utils/package-manager";
-import * as dotenv from "dotenv";
-import {DEFAULT_CLI_PARAMS, graphqlMesh} from "@graphql-mesh/cli";
+import { BuildExecutorSchema } from './schema';
+import { execSync } from 'child_process';
+import { copyFileSync, mkdirSync } from 'fs';
+import {
+  detectPackageManager,
+  getPackageManagerCommand,
+  logger,
+} from '@nrwl/devkit';
+import { replaceTscAliasPaths } from 'tsc-alias';
+import { PackageManagerCommands } from 'nx/src/utils/package-manager';
+import { DEFAULT_CLI_PARAMS, graphqlMesh } from '@graphql-mesh/cli';
+import { readEnvFile } from '../../utils/env-file';
+import {
+  copyFilesRecursiveSync,
+  copyNonJavascriptFilesRecursiveSync,
+} from './copy-files';
 
 // eslint-disable-next-line
-const tsc = require('node-typescript-compiler')
-
+const tsc = require('node-typescript-compiler');
 
 export default async function runExecutor(options: BuildExecutorSchema) {
   const packageManager = getPackageManagerCommand();
 
   if (!options.singleMeshFile) {
-    constructMeshRcYamlFile(options.meshYmlPath, packageManager);
+    const merged = constructMeshRcYamlFile(options.meshYmlPath, packageManager);
+    if (!merged) {
+      return { success: false };
+    }
   }
 
   if (options.typescriptSupport) {
     await transpileTypescriptFiles(options);
-    copyNonJavascriptFilesRecursiveSync(options.rootPath, options.outputPath, options.rootPath)
+    copyNonJavascriptFilesRecursiveSync(
+      options.rootPath,
+      options.outputPath,
+      options.rootPath
+    );
   }
 
   if (options.singleMeshFile) {
-    copyFileSync(`${options.meshYmlPath}/.meshrc.yml`, `dist/${options.meshYmlPath}/.meshrc.yml`);
+    const meshRcOutputDir = `dist/${options.meshYmlPath}`;
+    mkdirSync(meshRcOutputDir, { recursive: true });
+    copyFileSync(
+      `${options.meshYmlPath}/.meshrc.yml`,
+      `${meshRcOutputDir}/.meshrc.yml`
+    );
   }
 
   return runBuildCommand(options);
@@ -34,116 +52,65 @@ export default async function runExecutor(options: BuildExecutorSchema) {
 async function runBuildCommand(options: BuildExecutorSchema) {
   try {
     if (options.envFile) {
-      const envConfig = dotenv.config({path: path.resolve(__dirname, options.envFile)})
-
-      if (envConfig.error) {
-        logger.warn(`Error reading .env file: ${envConfig.error}`);
-      } else if (envConfig.parsed) {
-        for (const key of Object.keys(envConfig.parsed)) {
-          process.env[key] = envConfig.parsed[key]
-        }
-      }
+      Object.assign(process.env, readEnvFile(options.envFile));
     }
 
-    const buildArgs = ["build"];
+    const buildArgs = ['build'];
     if (options.typescriptSupport) {
-      buildArgs.push("--dir", `dist/${options.meshYmlPath}`);
+      buildArgs.push('--dir', `dist/${options.meshYmlPath}`);
     } else {
-      buildArgs.push("--dir", `${options.meshYmlPath}`);
+      buildArgs.push('--dir', `${options.meshYmlPath}`);
     }
 
     if (options.fileType) {
-      buildArgs.push("--fileType", `${options.fileType}`);
+      buildArgs.push('--fileType', `${options.fileType}`);
     }
 
-    await graphqlMesh({...DEFAULT_CLI_PARAMS}, buildArgs)
+    await graphqlMesh({ ...DEFAULT_CLI_PARAMS }, buildArgs);
   } catch (e) {
     return {
-      success: false
-    }
+      success: false,
+    };
   }
 
   // copy files in order to use in unit tests.
-  copyFilesRecursiveSync(`dist/${options.meshYmlPath}`, `${options.rootPath}/.compiled`)
+  copyFilesRecursiveSync(
+    `dist/${options.meshYmlPath}`,
+    `${options.rootPath}/.compiled`
+  );
 
   return {
     success: true,
   };
 }
 
-function removeLastOnPath(fullPath: string) {
-  const splitted = fullPath.split("/")
-  if (splitted.length) {
-    splitted.pop();
-    fullPath = splitted.join("/")
-  }
-  return fullPath;
-}
-
-function constructMeshRcYamlFile(meshYmlPath: string, packageManagerCommands: PackageManagerCommands) {
+/** Merges the split .meshrc.yml files into one. Returns false if it fails. */
+function constructMeshRcYamlFile(
+  meshYmlPath: string,
+  packageManagerCommands: PackageManagerCommands
+): boolean {
   const packageManager = detectPackageManager();
-  const baseCommand = `yamlinc --output ./dist/${meshYmlPath}/.meshrc.yml ./${meshYmlPath}/.meshrc.yml --strict`
-  let yamLincCommand = ""
+  const baseCommand = `yamlinc --output ./dist/${meshYmlPath}/.meshrc.yml ./${meshYmlPath}/.meshrc.yml --strict`;
+  let yamLincCommand = '';
 
-  if (packageManager === "npm") {
-    yamLincCommand = `${packageManagerCommands.exec} --package=yamlinc -c '${baseCommand}'`
+  if (packageManager === 'npm') {
+    // Double quotes: Windows cmd doesn't treat single quotes as quotes.
+    yamLincCommand = `${packageManagerCommands.exec} --package=yamlinc -c "${baseCommand}"`;
   } else {
-    yamLincCommand = `${packageManager} dlx ${baseCommand}`
+    yamLincCommand = `${packageManager} dlx ${baseCommand}`;
   }
 
   try {
-    logger.info(` > ${yamLincCommand}`)
-    execSync(yamLincCommand, {stdio: [0, 1, 2]})
+    logger.info(` > ${yamLincCommand}`);
+    execSync(yamLincCommand, { stdio: [0, 1, 2] });
+    return true;
   } catch (e) {
     logger.error(`Failed to execute command: ${yamLincCommand}`);
-
-    return {
-      success: false
-    }
+    return false;
   }
 }
 
 async function transpileTypescriptFiles(options: BuildExecutorSchema) {
-  await tsc.compile({'project': `./${options.tsconfigPath}`})
-  await replaceTscAliasPaths({configFile: options.tsconfigPath})
-}
-
-function copyFilesRecursiveSync(src: string, dest: string) {
-  const exists: boolean = existsSync(src);
-  const stats = exists && statSync(src);
-  const isDirectory = exists && stats.isDirectory();
-  if (isDirectory) {
-    if (!existsSync(dest)) {
-      mkdirSync(dest);
-    }
-    readdirSync(src).forEach((childItemName: string) => {
-      copyFilesRecursiveSync(path.join(src, childItemName),
-        path.join(dest, childItemName));
-    });
-  } else {
-    copyFileSync(src, dest);
-  }
-}
-
-function copyNonJavascriptFilesRecursiveSync(src: string, dest: string, rootDir: string) {
-  const exists: boolean = existsSync(src);
-  const stats = exists && statSync(src);
-  const isDirectory = exists && stats.isDirectory();
-  if (isDirectory) {
-    if (!existsSync(dest)) {
-      mkdirSync(dest);
-    }
-    readdirSync(src).forEach((childItemName: string) => {
-      copyNonJavascriptFilesRecursiveSync(path.join(src, childItemName),
-        path.join(dest, childItemName), rootDir);
-    });
-  } else {
-    // eslint-disable-next-line
-    const isJavascriptOrMeshRcFile = src.match("(.*(\.ts|\.js)|\.meshrc\.yml)$");
-    const fileOnRootFolder = removeLastOnPath(src) === rootDir;
-
-    if (!isJavascriptOrMeshRcFile && !fileOnRootFolder) {
-      copyFileSync(src, dest);
-    }
-  }
+  await tsc.compile({ project: `./${options.tsconfigPath}` });
+  await replaceTscAliasPaths({ configFile: options.tsconfigPath });
 }
