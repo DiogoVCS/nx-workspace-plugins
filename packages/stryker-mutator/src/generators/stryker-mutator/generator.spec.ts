@@ -1,7 +1,6 @@
 import { createTreeWithEmptyV1Workspace } from '@nrwl/devkit/testing';
 import {
   addDependenciesToPackageJson,
-  GeneratorCallback,
   logger,
   readProjectConfiguration,
   Tree,
@@ -10,157 +9,236 @@ import {
 import generator from './generator';
 import { StrykerMutatorGeneratorSchema } from './schema';
 
-jest.mock('@nrwl/devkit', () => {
-  return {
-    ...jest.requireActual('@nrwl/devkit'),
-    addDependenciesToPackageJson: jest.fn(),
-  };
-});
-function updateTreeFile(
-  tree: Tree,
-  path: string,
-  callback: (content: string) => string
-) {
-  tree.write(path, callback(tree.read(path).toString('utf-8')));
-}
+jest.mock('@nrwl/devkit', () => ({
+  ...jest.requireActual('@nrwl/devkit'),
+  addDependenciesToPackageJson: jest.fn(),
+}));
 
-type TestMatrixItem = {
-  name: string;
-  case: {
-    preset: 'node' | 'angular' | 'nestjs';
-  };
+const mockedAddDependenciesToPackageJson = jest.mocked(
+  addDependenciesToPackageJson
+);
+
+type ProjectEntry = {
+  root?: string;
+  sourceRoot?: string;
+  projectType: 'application' | 'library';
 };
 
-//FIXME: Fix and create more tests.
+/** Adds a project straight to workspace.json, so root can be left out. */
+function addProject(tree: Tree, name: string, project: ProjectEntry) {
+  const workspace = JSON.parse(tree.read('workspace.json', 'utf-8'));
+  workspace.projects[name] = project;
+  tree.write('workspace.json', JSON.stringify(workspace));
+}
+
+const testApp: ProjectEntry = {
+  root: 'apps/test',
+  sourceRoot: 'apps/test/src',
+  projectType: 'application',
+};
+
 describe('stryker-mutator generator', () => {
-  let appTree: Tree;
+  let tree: Tree;
+  let installTask: jest.Mock;
 
   beforeEach(() => {
-    appTree = createTreeWithEmptyV1Workspace();
+    jest.restoreAllMocks();
+    jest.resetAllMocks();
+
+    installTask = jest.fn();
+    mockedAddDependenciesToPackageJson.mockReturnValue(installTask);
+
+    tree = createTreeWithEmptyV1Workspace();
   });
 
-  describe('should run successfully', () => {
-    const testMatrix: TestMatrixItem[] = [
-      {
-        name: 'preset: node',
-        case: {
-          preset: 'node',
-        },
-      },
-      {
-        name: 'preset: angular',
-        case: {
-          preset: 'angular',
-        },
-      },
-      {
-        name: 'preset: nestjs',
-        case: {
-          preset: 'nestjs',
-        },
-      },
-    ];
+  describe.each([
+    {
+      preset: 'node' as const,
+      includes: [],
+      excludes: ['environments/**/*', 'polyfills.ts', 'jsdom'],
+    },
+    {
+      preset: 'nestjs' as const,
+      includes: ['environments/**/*'],
+      excludes: ['polyfills.ts', 'jsdom'],
+    },
+    {
+      preset: 'angular' as const,
+      includes: [
+        'environments/**/*',
+        'polyfills.ts',
+        "testEnvironment: 'jsdom'",
+      ],
+      excludes: [],
+    },
+  ])('preset: $preset', ({ preset, includes, excludes }) => {
+    const options: StrykerMutatorGeneratorSchema = { names: 'test', preset };
 
-    testMatrix.forEach((test) => {
-      const options: StrykerMutatorGeneratorSchema = {
-        names: 'test',
-        preset: test.case.preset,
-      };
+    beforeEach(() => {
+      addProject(tree, 'test', testApp);
+    });
 
-      it(`should run successfully ${test.name}`, async () => {
-        updateTreeFile(appTree, 'workspace.json', (content) => {
-          const json = JSON.parse(content);
-          json.projects['test'] = {
-            root: 'apps/test',
-            sourceRoot: 'apps/test/src',
-            projectType: 'application',
-          };
-          return JSON.stringify(json);
-        });
+    it('adds a mutate target that points to the stryker config', async () => {
+      await generator(tree, options);
 
-        await generator(appTree, options);
-        const config = readProjectConfiguration(appTree, 'test');
-        expect(config).toBeDefined();
+      const config = readProjectConfiguration(tree, 'test');
+      expect(config.targets?.mutate).toEqual({
+        executor: '@diogovcs/stryker-mutator:mutate',
+        options: {
+          strykerConfig: 'apps/test/stryker.config.js',
+        },
       });
     });
+
+    it('writes stryker.config.js from the right template', async () => {
+      await generator(tree, options);
+
+      expect(tree.exists('apps/test/stryker.config.js')).toBe(true);
+      const content = tree.read('apps/test/stryker.config.js', 'utf-8');
+
+      expect(content).toContain("configFile: './apps/test/jest.config.js'");
+      expect(content).toContain("'./apps/test/src/**/*.ts'");
+      expect(content).toContain("command: 'nx test test'");
+      expect(content).not.toContain('<%');
+
+      includes.forEach((text) => expect(content).toContain(text));
+      excludes.forEach((text) => expect(content).not.toContain(text));
+    });
   });
 
-  it('should run successfully without root', async () => {
-    const options: StrykerMutatorGeneratorSchema = {
-      names: 'test',
-      preset: 'node',
+  it('keeps the targets the project already has', async () => {
+    addProject(tree, 'test', testApp);
+    const workspace = JSON.parse(tree.read('workspace.json', 'utf-8'));
+    workspace.projects.test.targets = {
+      test: { executor: '@nrwl/jest:jest' },
     };
-    updateTreeFile(appTree, 'workspace.json', (content) => {
-      const json = JSON.parse(content);
-      json.projects['test'] = {
-        sourceRoot: 'apps/test/src',
-        projectType: 'application',
-      };
-      return JSON.stringify(json);
-    });
+    tree.write('workspace.json', JSON.stringify(workspace));
 
-    await generator(appTree, options);
-    const config = readProjectConfiguration(appTree, 'test');
-    expect(config).toBeDefined();
+    await generator(tree, { names: 'test', preset: 'node' });
+
+    const config = readProjectConfiguration(tree, 'test');
+    expect(config.targets?.test).toEqual({ executor: '@nrwl/jest:jest' });
+    expect(config.targets?.mutate).toBeDefined();
   });
 
-  it('log error if source and root is not given', async () => {
-    const projectName = 'test';
-    const options: StrykerMutatorGeneratorSchema = {
-      names: projectName,
-      preset: 'node',
-    };
-    updateTreeFile(appTree, 'workspace.json', (content) => {
-      const json = JSON.parse(content);
-      json.projects[projectName] = {
-        projectType: 'application',
-      };
-      return JSON.stringify(json);
+  it('uses the folder above sourceRoot when the project has no root', async () => {
+    addProject(tree, 'test', {
+      sourceRoot: 'apps/test/src',
+      projectType: 'application',
     });
 
-    const spyError = jest.spyOn(logger, 'error');
+    await generator(tree, { names: 'test', preset: 'node' });
 
-    generator(appTree, options);
-    expect(spyError).toHaveBeenCalled();
-    expect(spyError).toHaveBeenCalledWith(
-      `Could not generate files for project ${projectName}`
+    expect(tree.exists('apps/test/stryker.config.js')).toBe(true);
+    expect(
+      readProjectConfiguration(tree, 'test').targets?.mutate?.options
+    ).toEqual({ strykerConfig: 'apps/test/stryker.config.js' });
+  });
+
+  it('handles several comma-separated projects', async () => {
+    addProject(tree, 'app-one', {
+      root: 'apps/app-one',
+      sourceRoot: 'apps/app-one/src',
+      projectType: 'application',
+    });
+    addProject(tree, 'app-two', {
+      root: 'apps/app-two',
+      sourceRoot: 'apps/app-two/src',
+      projectType: 'application',
+    });
+
+    await generator(tree, { names: 'app-one,app-two', preset: 'node' });
+
+    expect(tree.exists('apps/app-one/stryker.config.js')).toBe(true);
+    expect(tree.exists('apps/app-two/stryker.config.js')).toBe(true);
+    expect(
+      readProjectConfiguration(tree, 'app-one').targets?.mutate
+    ).toBeDefined();
+    expect(
+      readProjectConfiguration(tree, 'app-two').targets?.mutate
+    ).toBeDefined();
+  });
+
+  describe('when a project has no root and no sourceRoot', () => {
+    beforeEach(() => {
+      addProject(tree, 'test', { projectType: 'application' });
+    });
+
+    it('logs an error', async () => {
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation();
+
+      await generator(tree, { names: 'test', preset: 'node' });
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        'Could not generate files for project test'
+      );
+    });
+
+    it('skips the project instead of writing files to an "undefined" folder', async () => {
+      jest.spyOn(logger, 'error').mockImplementation();
+
+      await generator(tree, { names: 'test', preset: 'node' });
+
+      expect(tree.exists('undefined')).toBe(false);
+      expect(tree.exists('undefined/stryker.config.js')).toBe(false);
+      expect(
+        readProjectConfiguration(tree, 'test').targets?.mutate
+      ).toBeUndefined();
+    });
+
+    it('still sets up the other projects', async () => {
+      jest.spyOn(logger, 'error').mockImplementation();
+      addProject(tree, 'other', {
+        root: 'apps/other',
+        sourceRoot: 'apps/other/src',
+        projectType: 'application',
+      });
+
+      await generator(tree, { names: 'test,other', preset: 'node' });
+
+      expect(tree.exists('apps/other/stryker.config.js')).toBe(true);
+    });
+  });
+
+  it('skips a project that does not exist in the workspace', async () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation();
+
+    await expect(
+      generator(tree, { names: 'missing', preset: 'node' })
+    ).resolves.toEqual(expect.any(Function));
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      'Could not generate files for project missing'
     );
   });
 
-  it('should run install dependencies', async () => {
-    // mock
-    const mockedAddDependenciesToPackageJson = jest.mocked(
-      addDependenciesToPackageJson
-    );
-    const mockedInstallTask = jest.fn();
-    mockedAddDependenciesToPackageJson.mockImplementation(
-      (tree: any, options: any): GeneratorCallback => {
-        return mockedInstallTask;
-      }
-    );
-
-    // Arrange
-    const options: StrykerMutatorGeneratorSchema = {
-      names: 'test',
-      preset: 'node',
-    };
-
-    updateTreeFile(appTree, 'workspace.json', (content) => {
-      const json = JSON.parse(content);
-      json.projects['test'] = {
-        root: 'apps/test',
-        sourceRoot: 'apps/test/src',
-        projectType: 'application',
-      };
-      return JSON.stringify(json);
+  describe('dependencies', () => {
+    beforeEach(() => {
+      addProject(tree, 'test', testApp);
     });
 
-    // Act
-    (await generator(appTree, options))();
-    const config = readProjectConfiguration(appTree, 'test');
+    it('adds the stryker packages as dev dependencies', async () => {
+      await generator(tree, { names: 'test', preset: 'node' });
 
-    // Assert
-    expect(mockedAddDependenciesToPackageJson).toHaveBeenCalled();
-    expect(config).toBeDefined();
+      expect(mockedAddDependenciesToPackageJson).toHaveBeenCalledWith(
+        tree,
+        {},
+        {
+          '@stryker-mutator/core': expect.any(String),
+          '@stryker-mutator/html-reporter': expect.any(String),
+          '@stryker-mutator/jest-runner': expect.any(String),
+        }
+      );
+    });
+
+    it('runs the install task only when the returned callback is called', async () => {
+      const callback = await generator(tree, { names: 'test', preset: 'node' });
+
+      expect(installTask).not.toHaveBeenCalled();
+
+      callback();
+
+      expect(installTask).toHaveBeenCalledTimes(1);
+    });
   });
 });

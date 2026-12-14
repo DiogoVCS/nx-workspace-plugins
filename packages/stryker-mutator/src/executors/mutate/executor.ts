@@ -4,7 +4,7 @@ import { MutateExecutorSchema } from './schema';
 import { execSync } from 'child_process';
 import { ModuleKind, transpileModule, TranspileOptions } from 'typescript';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
-import { loadStrykerConfig } from './helper';
+import { loadStrykerConfig, StrykerConfig } from './helper';
 
 process.env.NODE_ENV ??= 'test';
 
@@ -12,12 +12,20 @@ export async function strykerExecutor(
   options: MutateExecutorSchema,
   context: ExecutorContext
 ): Promise<{ success: boolean }> {
-  const strykerConfigPath = path.resolve(context.root, options.strykerConfig);
+  let strykerCommand = 'npx stryker run';
+  let strykerConfig: StrykerConfig = {};
 
-  //TODO: change this to use @stryker-mutator/core api
-  const strykerConfig = await loadStrykerConfig(strykerConfigPath);
+  // Without a config path, let Stryker find its default config file.
+  if (options.strykerConfig) {
+    const strykerConfigPath = path.resolve(context.root, options.strykerConfig);
 
-  let strykerCommand = `npx stryker run ${strykerConfigPath}`;
+    //TODO: change this to use @stryker-mutator/core api
+    strykerConfig = await loadStrykerConfig(strykerConfigPath);
+
+    // Quoted so paths with spaces (common on Windows) still work.
+    strykerCommand += ` "${strykerConfigPath}"`;
+  }
+
   let needsTranspiling = false;
   let jestConfigJsPath;
 
@@ -58,7 +66,8 @@ export async function strykerExecutor(
   }
 
   if (options.mutate && options.mutate !== '') {
-    strykerCommand += ` --mutate ${options.mutate}`;
+    // Quoted so the shell passes globs to Stryker instead of expanding them.
+    strykerCommand += ` --mutate "${options.mutate}"`;
   }
 
   try {

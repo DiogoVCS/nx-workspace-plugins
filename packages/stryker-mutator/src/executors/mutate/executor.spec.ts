@@ -1,12 +1,13 @@
+import * as path from 'path';
+import { execSync } from 'child_process';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { ModuleKind, transpileModule } from 'typescript';
+import { ExecutorContext } from '@nrwl/devkit';
+
 import executor from './executor';
 import { loadStrykerConfig } from './helper';
-import { ExecutorContext } from '@nrwl/devkit';
-import { execSync, ExecSyncOptions } from 'child_process';
-import { transpileModule, ModuleKind } from 'typescript';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
-import path = require('path');
+import { MutateExecutorSchema } from './schema';
 
-// mocks
 jest.mock('child_process', () => ({
   execSync: jest.fn(),
 }));
@@ -25,273 +26,223 @@ jest.mock('typescript', () => ({
   },
 }));
 
-jest.mock('./helper', () => {
-  return {
-    loadStrykerConfig: jest.fn(),
-  };
-});
+jest.mock('./helper', () => ({
+  loadStrykerConfig: jest.fn(),
+}));
 
-const mockedTranspileModule = jest.mocked(transpileModule, true);
-const mockedExecSync = jest.mocked(execSync, true);
-const mockedLoadStrykerConfig = jest.mocked(loadStrykerConfig, true);
+const mockedExecSync = jest.mocked(execSync);
+const mockedExistsSync = jest.mocked(existsSync);
+const mockedReadFileSync = jest.mocked(readFileSync);
+const mockedWriteFileSync = jest.mocked(writeFileSync);
+const mockedRmSync = jest.mocked(rmSync);
+const mockedTranspileModule = jest.mocked(transpileModule);
+const mockedLoadStrykerConfig = jest.mocked(loadStrykerConfig);
 
-const mockedExistsSync = jest.mocked(existsSync, true);
-const mockedReadFileSync = jest.mocked(readFileSync, true);
-const mockedWriteFileSync = jest.mocked(writeFileSync, true);
+// What `tsc` turns `export default {}` into for a jest.config.ts.
+const TRANSPILED_JEST_CONFIG = [
+  '"use strict";',
+  'Object.defineProperty(exports, "__esModule", { value: true });',
+  'exports.default = { displayName: "my-app" };',
+].join('\n');
 
-type TestMatrixItem = {
-  case: {
-    name: string;
-    mutate: string;
-    incremental: boolean;
-    strykerConfig: string;
-  };
-  expected: {
-    command: {
-      containMutate: boolean;
-      containIncremental: boolean;
-    };
-    strykerConfigPath: string;
-    output?: {
-      success: boolean;
-    };
-  };
-};
+describe('Mutate Executor', () => {
+  const context = { root: path.resolve('workspace-root') } as ExecutorContext;
+  const strykerConfigPath = path.resolve(context.root, 'stryker.config.js');
+  const jestConfigTsPath = path.resolve(context.root, 'jest.config.ts');
+  const jestConfigJsPath = path.resolve(context.root, 'jest.config.js');
 
-//FIXME: Fix and create more tests.
-describe('Build Executor', () => {
-  const context: ExecutorContext = {
-    root: '',
-  } as ExecutorContext;
-  const currentBaseDir = path.resolve(context.root);
+  const run = (options: Partial<MutateExecutorSchema> = {}) =>
+    executor(
+      {
+        mutate: '',
+        incremental: false,
+        strykerConfig: '',
+        ...options,
+      },
+      context
+    );
+
+  const executedCommand = (): string =>
+    mockedExecSync.mock.calls[0][0] as string;
 
   beforeEach(() => {
     jest.resetAllMocks();
+    mockedLoadStrykerConfig.mockResolvedValue({});
+    mockedExistsSync.mockReturnValue(false);
   });
 
-  const testMatrix: TestMatrixItem[] = [
-    {
-      case: {
-        name: 'no incremental, no mutate, no stryker config',
-        incremental: false,
-        mutate: '',
-        strykerConfig: '',
-      },
-      expected: {
-        command: {
-          containIncremental: false,
-          containMutate: false,
-        },
-        strykerConfigPath: `${currentBaseDir}`,
-        output: {
-          success: true,
-        },
-      },
-    },
-    {
-      case: {
-        name: 'with incremental, with mutate, with stryker config',
+  describe('stryker command', () => {
+    it('runs stryker with no extra flags by default', async () => {
+      const output = await run();
+
+      expect(output).toEqual({ success: true });
+      expect(executedCommand()).toBe('npx stryker run');
+      expect(mockedExecSync).toHaveBeenCalledWith(expect.any(String), {
+        stdio: [0, 1, 2],
+      });
+    });
+
+    it('lets stryker find its default config when no config is given', async () => {
+      await run({ strykerConfig: '' });
+
+      expect(mockedLoadStrykerConfig).not.toHaveBeenCalled();
+      expect(executedCommand()).toBe('npx stryker run');
+    });
+
+    it('loads the config file relative to the workspace root', async () => {
+      await run({ strykerConfig: './stryker.config.js' });
+
+      expect(mockedLoadStrykerConfig).toHaveBeenCalledWith(strykerConfigPath);
+      expect(executedCommand()).toBe(`npx stryker run "${strykerConfigPath}"`);
+    });
+
+    it('adds --incremental when incremental is true', async () => {
+      await run({ incremental: true });
+
+      expect(executedCommand()).toContain(' --incremental');
+    });
+
+    it('does not add --incremental when incremental is false', async () => {
+      await run({ incremental: false });
+
+      expect(executedCommand()).not.toContain('--incremental');
+    });
+
+    it('adds a quoted --mutate so the shell does not expand globs', async () => {
+      await run({ mutate: './src/**/*.ts' });
+
+      expect(executedCommand()).toContain(' --mutate "./src/**/*.ts"');
+    });
+
+    it('does not add --mutate when mutate is empty', async () => {
+      await run({ mutate: '' });
+
+      expect(executedCommand()).not.toContain('--mutate');
+    });
+
+    it('combines the config, --incremental and --mutate', async () => {
+      await run({
+        strykerConfig: './stryker.config.js',
         incremental: true,
-        mutate: './src/**/*.ts',
-        // strykerConfig: '',
-        strykerConfig: './stryker.conf.js',
-      },
-      expected: {
-        command: {
-          containIncremental: true,
-          containMutate: true,
-        },
-        strykerConfigPath: `${currentBaseDir}/stryker.conf.js`,
-        output: {
-          success: true,
-        },
-      },
-    },
-  ];
-  testMatrix.forEach((testMatrixItem: TestMatrixItem) => {
-    it(`can run it simple ${testMatrixItem.case.name}`, async () => {
-      // Arrange
-      let receivedStrykerConfigPath;
-      mockedLoadStrykerConfig.mockImplementationOnce(
-        async (strykerConfigPath: string) => {
-          receivedStrykerConfigPath = strykerConfigPath;
-          return {};
-        }
-      );
-
-      let receivedExecSyncCommand;
-      mockedExecSync.mockImplementationOnce(
-        (command: string, options?: ExecSyncOptions): string => {
-          receivedExecSyncCommand = command;
-          return '';
-        }
-      );
-
-      mockedExistsSync.mockImplementationOnce((path: string) => {
-        return false;
+        mutate: './src/app.ts',
       });
 
-      // Act
-      const output = await executor(
-        {
-          mutate: testMatrixItem.case.mutate,
-          incremental: testMatrixItem.case.incremental,
-          strykerConfig: testMatrixItem.case.strykerConfig,
-        },
-        context
+      expect(executedCommand()).toBe(
+        `npx stryker run "${strykerConfigPath}" --incremental --mutate "./src/app.ts"`
+      );
+    });
+  });
+
+  describe('result', () => {
+    it('returns success: false when stryker fails', async () => {
+      mockedExecSync.mockImplementation(() => {
+        throw new Error('stryker failed');
+      });
+
+      const output = await run();
+
+      expect(output).toEqual({ success: false });
+    });
+  });
+
+  describe('jest.config.ts in the stryker config', () => {
+    beforeEach(() => {
+      mockedLoadStrykerConfig.mockResolvedValue({
+        jest: { configFile: './jest.config.ts' },
+      });
+      mockedExistsSync.mockReturnValue(true);
+      mockedReadFileSync.mockReturnValue(
+        Buffer.from('export default { displayName: "my-app" };')
+      );
+      mockedTranspileModule.mockReturnValue({
+        outputText: TRANSPILED_JEST_CONFIG,
+        diagnostics: [],
+      });
+    });
+
+    it('transpiles jest.config.ts to a CommonJS jest.config.js', async () => {
+      await run({ strykerConfig: './stryker.config.js' });
+
+      expect(mockedExistsSync).toHaveBeenCalledWith(jestConfigTsPath);
+      expect(mockedReadFileSync).toHaveBeenCalledWith(jestConfigTsPath);
+      expect(mockedTranspileModule).toHaveBeenCalledWith(
+        'export default { displayName: "my-app" };',
+        { compilerOptions: { module: ModuleKind.CommonJS } }
       );
 
-      // Assert
-      if (testMatrixItem.case.strykerConfig) {
-        expect(receivedStrykerConfigPath).toEqual(
-          testMatrixItem.expected.strykerConfigPath
-        );
-      }
+      expect(mockedWriteFileSync).toHaveBeenCalledTimes(1);
+      const [writtenPath, writtenCode] = mockedWriteFileSync.mock.calls[0];
+      expect(writtenPath).toBe(jestConfigJsPath);
+      expect(writtenCode).toContain(
+        'module.exports = { displayName: "my-app" };'
+      );
+      expect(writtenCode).not.toContain('exports.default');
+      expect(writtenCode).not.toContain('Object.defineProperty');
+      expect(writtenCode).not.toContain('"use strict";');
+    });
 
-      expect(receivedExecSyncCommand).toContain('npx stryker run ');
-      if (testMatrixItem.expected.command.containIncremental) {
-        expect(receivedExecSyncCommand).toContain('--incremental');
-      } else {
-        expect(receivedExecSyncCommand).not.toContain('--incremental');
-      }
+    it('also accepts a configFile that points to jest.config.js', async () => {
+      mockedLoadStrykerConfig.mockResolvedValue({
+        jest: { configFile: './jest.config.js' },
+      });
 
-      if (testMatrixItem.expected.command.containMutate) {
-        expect(receivedExecSyncCommand).toContain('--mutate');
-      } else {
-        expect(receivedExecSyncCommand).not.toContain('--mutate');
-      }
+      await run({ strykerConfig: './stryker.config.js' });
 
+      expect(mockedExistsSync).toHaveBeenCalledWith(jestConfigTsPath);
+      expect(mockedWriteFileSync).toHaveBeenCalledWith(
+        jestConfigJsPath,
+        expect.any(String)
+      );
+    });
+
+    it('deletes the generated jest.config.js after a successful run', async () => {
+      const output = await run({ strykerConfig: './stryker.config.js' });
+
+      expect(output).toEqual({ success: true });
+      expect(mockedRmSync).toHaveBeenCalledWith(jestConfigJsPath);
+    });
+
+    it('deletes the generated jest.config.js when stryker fails', async () => {
+      mockedExecSync.mockImplementation(() => {
+        throw new Error('stryker failed');
+      });
+
+      const output = await run({ strykerConfig: './stryker.config.js' });
+
+      expect(output).toEqual({ success: false });
+      expect(mockedRmSync).toHaveBeenCalledWith(jestConfigJsPath);
+    });
+
+    it('creates jest.config.js before running stryker', async () => {
+      await run({ strykerConfig: './stryker.config.js' });
+
+      const writeOrder = mockedWriteFileSync.mock.invocationCallOrder[0];
+      const execOrder = mockedExecSync.mock.invocationCallOrder[0];
+      expect(writeOrder).toBeLessThan(execOrder);
+    });
+  });
+
+  describe('without a jest.config.ts', () => {
+    it('does not transpile or delete anything', async () => {
+      mockedLoadStrykerConfig.mockResolvedValue({
+        jest: { configFile: './jest.config.js' },
+      });
+      mockedExistsSync.mockReturnValue(false);
+
+      const output = await run({ strykerConfig: './stryker.config.js' });
+
+      expect(output).toEqual({ success: true });
       expect(mockedTranspileModule).not.toHaveBeenCalled();
-
-      expect(mockedLoadStrykerConfig).toHaveBeenCalled();
-
-      expect(mockedExecSync).toHaveBeenCalled();
-      expect(output).toEqual(testMatrixItem.expected.output);
-    });
-  });
-
-  it('can handle jest config in stryker config', async () => {
-    // Arrange
-    const strykerConfig = {
-      jest: {
-        configFile: './jest.config.ts',
-      },
-    };
-
-    mockedLoadStrykerConfig.mockImplementationOnce(async () => {
-      return strykerConfig;
+      expect(mockedWriteFileSync).not.toHaveBeenCalled();
+      expect(mockedRmSync).not.toHaveBeenCalled();
     });
 
-    mockedExistsSync.mockReset();
-    mockedExistsSync.mockImplementation((path: string) => {
-      return true;
-    });
+    it('does not touch jest config files when the stryker config has no jest section', async () => {
+      await run({ strykerConfig: './stryker.config.js' });
 
-    const returnCode = `
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.default = {}
-    `;
-
-    mockedReadFileSync.mockImplementation((path: string) => {
-      return Buffer.from(returnCode);
-    });
-
-    mockedTranspileModule.mockReset();
-    let receivedTranspileModuleCode;
-    mockedTranspileModule.mockImplementation((input: string) => {
-      console.log('transpileModule', input);
-      receivedTranspileModuleCode = input;
-      return {
-        outputText: returnCode,
-      };
-    });
-
-    let receivedWriteFileSyncPath;
-    let receivedWriteFileSyncData;
-    mockedWriteFileSync.mockImplementation((path: string, data: string) => {
-      receivedWriteFileSyncPath = path;
-      receivedWriteFileSyncData = data;
-      return;
-    });
-
-    mockedTranspileModule.mockImplementation((code: string) => {
-      return {
-        outputText: code,
-      };
-    });
-
-    // Act
-    const output = await executor(
-      {
-        mutate: '',
-        incremental: false,
-        strykerConfig: './stryker.conf.js',
-      },
-      context
-    );
-
-    // Assert
-
-    expect(mockedExistsSync).toHaveBeenCalled();
-    expect(mockedExistsSync).toHaveBeenCalledWith(
-      `${currentBaseDir}/jest.config.ts`
-    );
-
-    expect(mockedTranspileModule).toHaveBeenCalled();
-    expect(mockedTranspileModule).toHaveBeenCalledWith(returnCode, {
-      compilerOptions: {
-        module: ModuleKind.CommonJS,
-      },
-    });
-
-    expect(mockedWriteFileSync).toHaveBeenCalled();
-    expect(receivedWriteFileSyncPath).toEqual(
-      `${currentBaseDir}/jest.config.js`
-    );
-    expect(receivedWriteFileSyncData).not.toContain('Object.defineProperty');
-    expect(receivedWriteFileSyncData).not.toContain('"use strict";');
-    expect(receivedWriteFileSyncData).not.toContain('exports.default');
-    expect(receivedWriteFileSyncData).toContain('module.exports');
-  });
-
-  it('can handle a error on execSync', async () => {
-    // Arrange
-    mockedLoadStrykerConfig.mockImplementationOnce(async () => {
-      return {
-        jest: {
-          configFile: './jest.config.ts',
-        },
-      };
-    });
-    mockedExistsSync.mockImplementation((path: string) => {
-      return true;
-    });
-    mockedReadFileSync.mockImplementation((path: string) => {
-      return Buffer.from('');
-    });
-    mockedTranspileModule.mockImplementation((code: string) => {
-      return {
-        outputText: code,
-      };
-    });
-    mockedExecSync.mockImplementationOnce(() => {
-      throw new Error('error');
-    });
-
-    // Act
-    const output = await executor(
-      {
-        mutate: '',
-        incremental: false,
-        strykerConfig: './stryker.conf.js',
-      },
-      context
-    );
-
-    // Assert
-    expect(output).toEqual({
-      success: false,
+      expect(mockedExistsSync).not.toHaveBeenCalled();
+      expect(mockedTranspileModule).not.toHaveBeenCalled();
+      expect(mockedRmSync).not.toHaveBeenCalled();
     });
   });
 });

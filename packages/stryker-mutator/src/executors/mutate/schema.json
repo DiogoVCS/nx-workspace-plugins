@@ -7,6 +7,10 @@
   "description": "",
   "type": "object",
   "properties": {
+    "strykerConfig": {
+      "description": "Path to the Stryker config file, relative to the workspace root. If not set, Stryker looks for its default config file.",
+      "type": "string"
+    },
     "mutate": {
       "alias": "m",
       "description": "File to mutate (example: src/app.js OR src/app.js:5-7).",
