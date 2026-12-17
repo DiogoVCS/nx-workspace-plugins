@@ -1,5 +1,5 @@
 export interface MutateExecutorSchema {
-  strykerConfig: string;
-  incremental: boolean;
-  mutate: string;
+  strykerConfig?: string;
+  incremental?: boolean;
+  mutate?: string;
 }

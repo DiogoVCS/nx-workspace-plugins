@@ -1,0 +1,23 @@
+# Tool versions for this repo. Run `mise install` to get them.
+# CI reads this file too (see .github/workflows/main.yml).
+#
+# Node 18 is the newest Node release that Nx 15 officially supports.
+# npm comes with Node (npm 10.8.2 with Node 18.20.8).
+[tools]
+node = "18.20.8"
+
+[tasks.install]
+description = "Install dependencies from package-lock.json"
+run = "npm ci"
+
+[tasks.lint]
+description = "Lint all projects"
+run = "npx nx run-many --target=lint --all"
+
+[tasks.test]
+description = "Run all unit tests"
+run = "npx nx run-many --target=test --all"
+
+[tasks.build]
+description = "Build all projects"
+run = "npx nx run-many --target=build --all"

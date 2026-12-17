@@ -33,9 +33,11 @@ function normalizeOptions(
 
     if (!projectRoot) {
       if (!sourceRoot) {
+        // Skip the project: without a root we don't know where to write files.
         logger.error(`Could not generate files for project ${projectName}`);
+        return;
       }
-      projectRoot = `${sourceRoot?.replace(new RegExp('/src$', ''), '')}`;
+      projectRoot = sourceRoot.replace(/\/src$/, '');
     }
 
     normalizedSchemas.push({
@@ -73,7 +75,7 @@ function addFiles(tree: Tree, options: NormalizedSchema) {
   );
 }
 
-function addMissingDependencies(tree: Tree, options: NormalizedSchema) {
+function addMissingDependencies(tree: Tree) {
   const dependencies: Record<string, string> = {};
 
   const devDependencies: Record<string, string> = {
@@ -91,7 +93,7 @@ export default async function (
 ) {
   const normalizedOptions: NormalizedSchema[] = normalizeOptions(tree, options);
 
-  const installTask = addMissingDependencies(tree, normalizedOptions[0]);
+  const installTask = addMissingDependencies(tree);
 
   normalizedOptions.forEach((normalizedOption) => {
     const project = readProjectConfiguration(
