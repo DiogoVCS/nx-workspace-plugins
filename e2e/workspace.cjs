@@ -68,17 +68,22 @@ module.exports = (plugin, check) =>
     for (const name of ['package.json', 'package-lock.json'])
       fs.copyFileSync(path.join(__dirname, 'consumer', name), file(name));
     run([npm, 'ci', '--prefer-offline', '--ignore-scripts']);
-    const pack = JSON.parse(
-      run([
-        npm,
-        'pack',
-        path.resolve(__dirname, '../dist/packages', plugin),
-        '--json',
-        '--silent',
-      ])
+    const archive = require('../tools/release/archive.cjs').installArchive(
+      plugin,
+      root,
+      () =>
+        JSON.parse(
+          run([
+            npm,
+            'pack',
+            path.resolve(__dirname, '../dist/packages', plugin),
+            '--json',
+            '--silent',
+          ])
+        )[0].filename
     );
-    run([npm, 'install', './' + pack[0].filename, '--offline']);
-    fs.unlinkSync(file(pack[0].filename));
+    run([npm, 'install', './' + archive, '--offline']);
+    fs.unlinkSync(file(archive));
     env.npm_config_offline = 'true';
     write('nx.json', {
       npmScope: 'demo',
