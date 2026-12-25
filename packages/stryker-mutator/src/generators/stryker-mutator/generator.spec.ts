@@ -106,6 +106,18 @@ describe('stryker-mutator generator', () => {
     });
   });
 
+  it('targets React components without requiring a build target', async () => {
+    addProject(tree, 'test', testApp);
+    await generator(tree, { names: 'test', preset: 'react' });
+
+    const config = tree.read('apps/test/stryker.config.js', 'utf-8');
+    expect(config).toContain('./apps/test/src/**/*.{js,jsx,ts,tsx}');
+    expect(config).toContain('!./apps/test/src/**/*.{spec,test,stories}.');
+    expect(config).toContain('./apps/test/jest.config.js');
+    expect(config).toContain("testEnvironment: 'jsdom'");
+    expect(config).not.toContain('buildCommand');
+  });
+
   it('keeps the targets the project already has', async () => {
     addProject(tree, 'test', testApp);
     const workspace = JSON.parse(tree.read('workspace.json', 'utf-8'));

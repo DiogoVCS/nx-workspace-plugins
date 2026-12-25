@@ -58,6 +58,8 @@ function addFiles(tree: Tree, options: NormalizedSchema) {
     filesPath = './files_angular';
   } else if (options.preset === 'nestjs') {
     filesPath = './files_nestjs';
+  } else if (options.preset === 'react') {
+    filesPath = './files_react';
   }
 
   const templateOptions = {

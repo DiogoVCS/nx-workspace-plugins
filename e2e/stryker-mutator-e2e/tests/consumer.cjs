@@ -80,5 +80,6 @@ require('../../workspace.cjs')(
       'api:mutate',
       '--strykerConfig=missing.config.js'
     );
+    require('./react.cjs')({ nx, write, json, file });
   }
 );
