@@ -160,3 +160,70 @@ test('retry after npm success repairs a missing GitHub release without duplicati
   assert.equal(attempts, 2);
   assert.throws(() => release(p, request, 'b'.repeat(40)), /Conflicting tag/);
 });
+
+test('main advances after the first npm publish, only the verified ancestor is finalized', async () => {
+  const { processPackages, ancestor } = require('./publish.cjs');
+  const list = [
+    { project: 'mesh', bump: 'patch' },
+    { project: 'stryker', bump: 'minor' },
+  ];
+  let head = 'tested';
+  const published = [],
+    released = new Set();
+  const ops = {
+    verify: (p) => p.project,
+    state: async (p) =>
+      published.includes(p.project) ? 'published' : 'pending',
+    current: () => assert.equal(head, 'tested', 'stale checkout'),
+    publish: async (p) => {
+      published.push(p.project);
+      head = 'new';
+    },
+    ancestor: () =>
+      ancestor(() => ({ merge_base_commit: { sha: 'tested' } }), 'tested'),
+    release: (p) => released.add(p.project),
+  };
+  await assert.rejects(processPackages('npm', list, ops), /stale checkout/);
+  await assert.rejects(processPackages('github', list, ops), AggregateError);
+  assert.deepEqual([...released], ['mesh']);
+  await assert.rejects(processPackages('npm', list, ops), /stale checkout/);
+  assert.deepEqual(published, ['mesh']);
+  assert.throws(
+    () =>
+      ancestor(() => ({ merge_base_commit: { sha: 'unrelated' } }), 'tested'),
+    /outside main/
+  );
+});
+test('partial npm failure, mismatched bytes and independent retry', async () => {
+  const { processPackages } = require('./publish.cjs');
+  const list = [
+    { project: 'mesh', bump: 'patch' },
+    { project: 'stryker', bump: 'minor' },
+  ];
+  const published = [],
+    released = [];
+  const ops = {
+    verify: (p) => p.project,
+    state: async (p) =>
+      published.includes(p.project) ? 'published' : 'pending',
+    current: () => {},
+    publish: async (p) => {
+      if (p.project === 'stryker') throw Error('missing OIDC');
+      published.push(p.project);
+    },
+    ancestor: () => {},
+    release: (p) => released.push(p.project),
+  };
+  await assert.rejects(processPackages('npm', list, ops), /missing OIDC/);
+  await assert.rejects(processPackages('github', list, ops), AggregateError);
+  assert.deepEqual(released, ['mesh']);
+  ops.publish = async (p) => published.push(p.project);
+  await processPackages('npm', list, ops);
+  assert.deepEqual(published, ['mesh', 'stryker']);
+  ops.state = async (p) => {
+    if (p.project === 'mesh') throw Error('Published bytes differ');
+    return 'published';
+  };
+  await assert.rejects(processPackages('github', list, ops), AggregateError);
+  assert.deepEqual(released, ['mesh', 'stryker']);
+});

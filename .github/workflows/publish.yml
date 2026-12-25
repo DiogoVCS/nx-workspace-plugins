@@ -118,8 +118,12 @@ jobs:
           PLAN_HASH: ${{ needs.prepare.outputs.hash }}
 
   github-release:
-    needs: [prepare, npm]
-    if: github.repository == 'DiogoVCS/nx-workspace-plugins' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Recover confirmed npm successes even if another publication failed.
+    needs: [prepare, verify, gate, npm]
+    if: >-
+      always() && needs.prepare.result == 'success' && needs.verify.result == 'success' &&
+      needs.gate.result == 'success' && needs.npm.result != 'skipped' &&
+      github.repository == 'DiogoVCS/nx-workspace-plugins' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

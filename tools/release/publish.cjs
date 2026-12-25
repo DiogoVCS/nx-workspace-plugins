@@ -127,35 +127,70 @@ async function main(mode) {
     list.map((p) => p.project),
     ['graphql-mesh', 'stryker-mutator']
   );
+  await processPackages(mode, list, {
+    verify(p) {
+      const file = path.join(env.CANDIDATE_DIR, p.project + '.tgz');
+      assert.equal(integrity(file), p.integrity);
+      return file;
+    },
+    state,
+    current,
+    publish,
+    ancestor,
+    release,
+  });
+}
+function ancestor(request = api, sha = env.GITHUB_SHA) {
+  const comparison = request('compare/' + sha + '...main?per_page=1');
+  assert.equal(
+    comparison.merge_base_commit.sha,
+    sha,
+    'Tested commit is outside main history'
+  );
+}
+async function publish(p, file) {
+  execFileSync(
+    'npm',
+    [
+      'publish',
+      file,
+      '--access=public',
+      '--provenance',
+      '--ignore-scripts',
+      '--registry=https://registry.npmjs.org/',
+    ],
+    { stdio: 'inherit' }
+  );
+  for (let i = 0; i < 12 && (await state(p)) !== 'published'; i++)
+    await delay(5000);
+  assert.equal(await state(p), 'published');
+}
+async function processPackages(mode, list, ops) {
+  const failures = [];
   for (const p of list) {
-    const file = path.join(env.CANDIDATE_DIR, p.project + '.tgz');
-    assert.equal(integrity(file), p.integrity);
     if (!p.bump) continue;
-    current();
-    const status = await state(p);
-    if (mode === 'github') {
-      assert.equal(status, 'published');
-      release(p);
-    } else if (status === 'pending') {
-      execFileSync(
-        'npm',
-        [
-          'publish',
-          file,
-          '--access=public',
-          '--provenance',
-          '--ignore-scripts',
-          '--registry=https://registry.npmjs.org/',
-        ],
-        { stdio: 'inherit' }
+    try {
+      const file = ops.verify(p);
+      const status = await ops.state(p);
+      if (mode === 'github') {
+        assert.equal(status, 'published', 'No verified npm publication');
+        ops.ancestor();
+        ops.release(p);
+      } else if (status === 'pending') {
+        ops.current();
+        await ops.publish(p, file);
+      }
+    } catch (error) {
+      if (mode !== 'github') throw error;
+      failures.push(
+        new Error(p.project + ': ' + error.message, { cause: error })
       );
-      for (let i = 0; i < 12 && (await state(p)) !== 'published'; i++)
-        await delay(5000);
-      assert.equal(await state(p), 'published');
     }
   }
+  if (failures.length)
+    throw new AggregateError(failures, 'Incomplete GitHub releases');
 }
-module.exports = { green, registryState, release };
+module.exports = { green, registryState, release, ancestor, processPackages };
 if (require.main === module)
   main(process.argv[2]).catch((e) => {
     console.error(e);
