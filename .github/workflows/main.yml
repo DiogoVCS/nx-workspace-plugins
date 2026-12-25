@@ -36,7 +36,19 @@ jobs:
 
       - uses: nrwl/nx-set-shas@v5
 
-      - run: npm ci
+      - name: Locate npm download cache
+        id: npm
+        shell: bash
+        run: |
+          echo "cache=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -v)-$(npm -v)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.npm.outputs.cache }}/_cacache
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ steps.npm.outputs.version }}-${{ hashFiles('package-lock.json', 'e2e/consumer/package-lock.json') }}
+
+      - run: npm ci --prefer-offline
         shell: bash
 
       - name: Lint
