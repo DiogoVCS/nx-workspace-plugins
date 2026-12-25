@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "<%= offsetFromRoot %>dist",
+    "declaration": true,
+    "types": ["node"]
+  },
+  "include": ["**/*.ts", "**/*.yaml",  "**/*.yml", "**/*.json", ".meshrc.yml"],
+  "exclude": ["**/*.spec.ts", "**/*.test.ts"]
+}

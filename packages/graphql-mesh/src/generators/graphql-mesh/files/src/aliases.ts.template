@@ -1,4 +1,4 @@
-import moduleAlias from 'module-alias'
+import { addAliases } from 'module-alias';
 import path from 'path';
 import tsConfig from '../<%= offsetFromRoot %>tsconfig.base.json'
 
@@ -11,4 +11,4 @@ for (const key of Object.keys(tsConfig.compilerOptions.paths)) {
   }
 }
 
-moduleAlias.addAliases(aliases)
+addAliases(aliases)

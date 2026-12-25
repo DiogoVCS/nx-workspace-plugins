@@ -136,3 +136,16 @@ Triggers the mesh start command. Should be used for production:
 | meshYmlPath       | `string`  | `false` | Path to the `.meshrc.yml` file.                                                                                                                      |
 | envFile           | `string`  | -       | Path to the `.env` file where the environment variables are located. Defaults to do not use environment files.                                       |
 | typescriptSupport | `boolean` | `true`  | Either if typescript should be provided to transpile files. IF only using Javascript files, turn this to false, because it will decrease build time. |
+
+## Migrating existing applications to 1.0.0
+
+Review the generated migrations.json before running `nx migrate --run-migrations`.
+The Mesh migration fills in missing options and files for applications with
+a Mesh serve target. It keeps existing entry points, Jest and TypeScript
+configuration, Babel presets and custom scripts. If a project uses
+tsconfig.lib.json and has no tsconfig.app.json, it keeps using the library
+config. Review its output directory before building.
+
+Check shared GraphQL and Mesh package versions separately. The migration
+does not pin them across the workspace. It adds missing development tools
+for serving the gateway and leaves existing versions in place.

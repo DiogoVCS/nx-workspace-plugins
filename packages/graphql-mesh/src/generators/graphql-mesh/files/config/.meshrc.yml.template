@@ -65,17 +65,18 @@ transforms:
       typeNames: pascalCase
       fieldNames: camelCase
 
-#plugins:
-#  - mock:
-#      mocks:
-#        - apply: User.firstName
-#          faker: '{{name.firstName}}'
-#        - apply: User.lastName
-#          faker: '{{name.lastName}}'
-#        - apply: User.jobTitle
-#          faker: '{{name.jobTitle}}'
-#        - apply: Company.name
-#          faker: '{{company.companyName}}'
+# Mocks the fake APIs, so the example works without a real backend.
+plugins:
+  - mock:
+      mocks:
+        - apply: User.firstName
+          faker: '{{name.firstName}}'
+        - apply: User.lastName
+          faker: '{{name.lastName}}'
+        - apply: User.jobTitle
+          faker: '{{name.jobTitle}}'
+        - apply: Company.name
+          faker: '{{company.companyName}}'
 
 documents:
   - ../src/example-query.graphql

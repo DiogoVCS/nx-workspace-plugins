@@ -30,9 +30,19 @@
             "input": "./packages/graphql-mesh",
             "glob": "executors.json",
             "output": "."
+          },
+          {
+            "input": "./packages/graphql-mesh",
+            "glob": "migrations.json",
+            "output": "."
           }
         ]
       }
+    },
+    "test-migration": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": { "command": "node packages/graphql-mesh/test-migration.cjs" }
     },
     "lint": {
       "executor": "@nrwl/linter:eslint",
