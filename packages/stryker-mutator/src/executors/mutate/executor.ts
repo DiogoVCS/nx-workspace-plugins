@@ -3,7 +3,13 @@ import * as path from 'path';
 import { MutateExecutorSchema } from './schema';
 import { execSync } from 'child_process';
 import { ModuleKind, transpileModule, TranspileOptions } from 'typescript';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { loadStrykerConfig, StrykerConfig } from './helper';
 
 process.env.NODE_ENV ??= 'test';
@@ -12,12 +18,14 @@ export async function strykerExecutor(
   options: MutateExecutorSchema,
   context: ExecutorContext
 ): Promise<{ success: boolean }> {
+  // Jest can expand Windows short names. Stryker compares coverage paths by string.
+  const root = realpathSync.native(context.root);
   let strykerCommand = 'npx stryker run';
   let strykerConfig: StrykerConfig = {};
 
   // Without a config path, let Stryker find its default config file.
   if (options.strykerConfig) {
-    const strykerConfigPath = path.resolve(context.root, options.strykerConfig);
+    const strykerConfigPath = path.resolve(root, options.strykerConfig);
 
     //TODO: change this to use @stryker-mutator/core api
     strykerConfig = await loadStrykerConfig(strykerConfigPath);
@@ -36,12 +44,12 @@ export async function strykerExecutor(
   }
 
   const generatedConfig = generateJestConfig(
-    context.root,
+    root,
     strykerConfig?.jest?.configFile
   );
 
   try {
-    execSync(strykerCommand, { stdio: [0, 1, 2] });
+    execSync(strykerCommand, { cwd: root, stdio: [0, 1, 2] });
     return { success: true };
   } catch (error) {
     return { success: false };

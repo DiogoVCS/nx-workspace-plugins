@@ -152,5 +152,6 @@ test('both user configs survive during mutation testing', () => {
       'api:mutate',
       '--strykerConfig=missing.config.js'
     );
+    require('./react.cjs')({ nx, write, json, file });
   }
 );

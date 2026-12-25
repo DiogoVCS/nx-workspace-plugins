@@ -1,0 +1,24 @@
+module.exports = {
+  testRunner: 'jest',
+  packageManager: '<%= packageManager %>',
+  reporters: ['html', 'clear-text', 'progress'],
+  coverageAnalysis: 'perTest',
+  mutate: [
+    './<%= sourceRoot %>/**/*.{js,jsx,ts,tsx}',
+    '!./<%= sourceRoot %>/**/*.{spec,test,stories}.{js,jsx,ts,tsx}',
+    '!./<%= sourceRoot %>/**/*.d.ts',
+    '!./<%= sourceRoot %>/main.{js,jsx,ts,tsx}',
+  ],
+  ignorePatterns: ['dist', 'coverage', 'node_modules'],
+  plugins: ['@stryker-mutator/jest-runner'],
+  jest: {
+    projectType: 'custom',
+    config: { testEnvironment: 'jsdom' },
+    configFile: './<%= projectRoot %>/jest.config.js',
+    // Discover the project suite even when sandbox paths have aliases.
+    enableFindRelatedTests: false,
+  },
+  htmlReporter: {
+    fileName: 'dist/reports/mutation/html/<%= projectRoot %>/stryker.html',
+  },
+};

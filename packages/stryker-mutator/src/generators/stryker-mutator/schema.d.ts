@@ -1,5 +1,5 @@
 export interface StrykerMutatorGeneratorSchema {
   names: string;
-  preset: "angular" | "node" | "nestjs"
+  preset: "angular" | "node" | "nestjs" | "react"
 }
 

@@ -20,7 +20,8 @@
       "enum": [
         "angular",
         "node",
-        "nestjs"
+        "nestjs",
+        "react"
       ],
       "x-prompt": "Type of project(s) to generate the stryker configurations?"
     }

@@ -14,6 +14,7 @@ jest.mock('child_process', () => ({
 
 jest.mock('fs', () => ({
   existsSync: jest.fn(),
+  realpathSync: { native: (root: string) => root },
   readFileSync: jest.fn(),
   writeFileSync: jest.fn(),
   rmSync: jest.fn(),
@@ -78,6 +79,7 @@ describe('Mutate Executor', () => {
       expect(output).toEqual({ success: true });
       expect(executedCommand()).toBe('npx stryker run');
       expect(mockedExecSync).toHaveBeenCalledWith(expect.any(String), {
+        cwd: context.root,
         stdio: [0, 1, 2],
       });
     });
