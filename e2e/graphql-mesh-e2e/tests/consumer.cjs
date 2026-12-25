@@ -20,6 +20,7 @@ require('../../workspace.cjs')('graphql-mesh', async (ctx) => {
       output
     );
   }
+  require('../../react.cjs')(ctx);
   const dir = 'apps/team/api';
   const meshYmlPath = dir + '/config';
   const options = {
@@ -90,7 +91,20 @@ require('../../workspace.cjs')('graphql-mesh', async (ctx) => {
   nx('build', 'api');
   assert.match(read('dist/' + meshYmlPath + '/.mesh/schema.graphql'), /hello/);
   assert.match(read(dir + '/.compiled/.mesh/index.ts'), /getBuiltMesh/);
-  await require('./server.cjs')(ctx);
+  const response = await require('./server.cjs')(ctx);
+  write('libs/ui/src/lib/response.json', response);
+  write(
+    'libs/ui/src/lib/gateway.spec.tsx',
+    `import {render} from '@testing-library/react';
+import Ui from './ui';
+
+it('renders the response from the gateway', () => {
+  const {message} = require('./response.json').data.hello;
+  expect(render(<Ui message={message} />).getByRole('heading').textContent).toBe('/hello');
+});
+`
+  );
+  nx('test', 'ui', '--runInBand');
   write(yaml, 'sources: [');
   fail(/YAML|unexpected end|flow collection/i, 'build', 'api');
 });
