@@ -5,6 +5,12 @@ const generateReactLibrary = require('../../react.cjs');
 module.exports = function reactMutation(ctx) {
   const { nx, write, json, file } = ctx;
   generateReactLibrary(ctx);
+  // This test deliberately has no import of the mutated component. Its
+  // presence in the report distinguishes full discovery from related-only.
+  write(
+    'libs/ui/src/lib/environment.spec.tsx',
+    "test('uses jsdom', () => expect(document.body).toBeDefined());"
+  );
   nx('test', 'ui', '--runInBand');
   nx(
     'generate',
@@ -27,10 +33,17 @@ module.exports = function reactMutation(ctx) {
       })
   );
   nx('run', 'ui:mutate');
-  const { files } = json('react-report.json');
+  const { files, testFiles } = json('react-report.json');
+  assert.ok(testFiles['libs/ui/src/lib/environment.spec.tsx']?.tests.length);
+  const tests = testFiles['libs/ui/src/lib/ui.spec.tsx']?.tests;
+  assert.ok(tests?.length, JSON.stringify(testFiles));
   const component = 'libs/ui/src/lib/ui.tsx';
   assert.ok(
-    files[component]?.mutants.some((m) => m.status === 'Killed'),
+    files[component]?.mutants.some(
+      (m) =>
+        m.status === 'Killed' &&
+        tests.some((test) => m.killedBy?.includes(test.id))
+    ),
     JSON.stringify(files)
   );
   assert.ok(!Object.keys(files).some((name) => name.endsWith('.spec.tsx')));

@@ -115,6 +115,7 @@ describe('stryker-mutator generator', () => {
     expect(config).toContain('!./apps/test/src/**/*.{spec,test,stories}.');
     expect(config).toContain('./apps/test/jest.config.js');
     expect(config).toContain("testEnvironment: 'jsdom'");
+    expect(config).toContain('enableFindRelatedTests: false');
     expect(config).not.toContain('buildCommand');
   });
 

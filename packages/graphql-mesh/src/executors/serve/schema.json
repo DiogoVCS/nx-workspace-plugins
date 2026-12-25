@@ -18,7 +18,19 @@
     "envFile": {
       "description": "Path to where the .env file is located",
       "type": "string"
+    },
+    "tsConfigPath": {
+      "description": "Path to the tsconfig file used to run the app",
+      "type": "string"
+    },
+    "rootPath": {
+      "description": "Root path of the application. Changes in it restart the server",
+      "type": "string"
+    },
+    "mainPath": {
+      "description": "Path to the file that starts the server",
+      "type": "string"
     }
   },
-  "required": ["meshYmlPath"]
+  "required": ["meshYmlPath", "tsConfigPath", "rootPath", "mainPath"]
 }

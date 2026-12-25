@@ -1,156 +1,151 @@
 import {
   addDependenciesToPackageJson,
   generateFiles,
-  logger,
-  names,
-  offsetFromRoot, removeDependenciesFromPackageJson,
+  GeneratorCallback,
+  joinPathFragments,
+  offsetFromRoot,
+  ProjectConfiguration,
+  readJson,
   Tree,
-  updateProjectConfiguration
-} from "@nrwl/devkit";
-import {getGraphqlMeshProjects} from "../utils/migration-utils";
-import {ProjectConfiguration} from "nx/src/config/workspace-json-project-json";
-import {deleteFile, renameSync, updatePackagesInPackageJson} from "@nrwl/workspace";
-import * as path from "path";
+  updateJson,
+  updateProjectConfiguration,
+} from '@nrwl/devkit';
+import { getGraphqlMeshProjects } from '../utils/migration-utils';
+import * as path from 'path';
 
-function updateServeTarget(projectConfiguration: ProjectConfiguration) {
-  projectConfiguration.targets["serve"] = {
-    ...projectConfiguration.targets["serve"],
-    dependsOn: [
-      ...projectConfiguration.targets["serve"].dependsOn,
-      {
-        target: "build",
-        projects: "self"
-      }
-    ],
-    options: {
-      ...projectConfiguration.targets["serve"].options,
-      tsConfigPath: `${projectConfiguration.root}/tsconfig.app.json`,
-      rootPath: `${projectConfiguration.root}`,
-      mainPath: `${projectConfiguration.root}/src/main.ts`,
+function migrateApp(host: Tree, name: string, project: ProjectConfiguration) {
+  const { root, targets } = project;
+  const source = project.sourceRoot ?? joinPathFragments(root, 'src');
+  const { serve, build, test } = targets;
+  const meshBuild = build?.executor === '@diogovcs/graphql-mesh:build';
+  const before = JSON.stringify(targets);
+  const appConfig = joinPathFragments(root, 'tsconfig.app.json');
+  const libConfig = joinPathFragments(root, 'tsconfig.lib.json');
+  const tsconfig =
+    host.exists(libConfig) && !host.exists(appConfig) ? libConfig : appConfig;
+  const meshYmlPath =
+    serve.options?.meshYmlPath ??
+    (meshBuild ? build.options?.meshYmlPath : undefined) ??
+    joinPathFragments(root, 'config');
+
+  serve.options ??= {};
+  serve.options.meshYmlPath ??= meshYmlPath;
+  serve.options.tsConfigPath ??= tsconfig;
+  serve.options.rootPath ??= root;
+  serve.options.mainPath ??= joinPathFragments(source, 'main.ts');
+  if (meshBuild) {
+    build.options ??= {};
+    build.options.meshYmlPath ??= meshYmlPath;
+    build.options.rootPath ??= root;
+    build.options.outputPath ??= joinPathFragments('dist', root);
+    build.options.tsconfigPath ??= tsconfig;
+    const dependencies = serve.dependsOn ?? [];
+    if (
+      !dependencies.some((dep) =>
+        typeof dep === 'string'
+          ? dep === 'build'
+          : dep.target === 'build' && dep.projects === 'self'
+      )
+    ) {
+      serve.dependsOn = [
+        ...dependencies,
+        { target: 'build', projects: 'self' },
+      ];
     }
-  }
-}
-
-function updateBuildTarget(projectConfiguration: ProjectConfiguration) {
-  projectConfiguration.targets["build"] = {
-    ...projectConfiguration.targets["build"],
-    options: {
-      ...projectConfiguration.targets["build"].options,
-      tsconfigPath: `${projectConfiguration.root}/tsconfig.app.json`,
-    }
-  }
-}
-
-function addStartTarget(projectConfiguration: ProjectConfiguration) {
-  projectConfiguration.targets["start"] = {
-    executor: "@diogovcs/graphql-mesh:start",
-    dependsOn: [
-      {
-        target: "build",
-        projects: "self"
-      }
-    ],
-    options: {
-      meshYmlPath: `${projectConfiguration.root}/config`,
-      typescriptSupport: true
-    }
-  }
-}
-
-function updateTestTarget(projectConfiguration: ProjectConfiguration) {
-  const previousJestConfig = projectConfiguration.targets["test"]?.options?.jestConfig;
-
-  const jestConfig = previousJestConfig ? previousJestConfig.replace("jest.config.js", "jest.config.ts") : `${projectConfiguration.root}/jest.config.ts`;
-
-  if (projectConfiguration.targets["test"]) {
-    projectConfiguration.targets["test"] = {
-      ...projectConfiguration.targets["test"],
+    targets.start ??= {
+      executor: '@diogovcs/graphql-mesh:start',
+      dependsOn: [{ target: 'build', projects: 'self' }],
       options: {
-        ...projectConfiguration.targets["test"].options,
-        jestConfig
-      }
+        meshYmlPath: build.options.meshYmlPath,
+        typescriptSupport: build.options.typescriptSupport ?? true,
+      },
+    };
+  }
+
+  const js = joinPathFragments(root, 'jest.config.js');
+  const ts = joinPathFragments(root, 'jest.config.ts');
+  const jest = test?.executor === '@nrwl/jest:jest';
+  if (jest) {
+    test.options ??= {};
+    const current = test.options.jestConfig;
+    if (!current || (current === js && !host.exists(js))) {
+      test.options.jestConfig = host.exists(js) ? js : ts;
     }
+  }
+  if (JSON.stringify(targets) !== before)
+    updateProjectConfiguration(host, name, project);
+
+  // Nx 15 generateFiles writes every template unconditionally. Restrict its
+  // writes to missing files, including changes staged earlier in this Tree.
+  const missing: Tree = Object.create(host);
+  missing.write = (file, content) => {
+    const dest = joinPathFragments(file);
+    if (host.exists(dest)) return;
+    if (
+      dest === ts &&
+      (!jest || test.options.jestConfig !== ts || host.exists(js))
+    )
+      return;
+    if (dest === appConfig && tsconfig === libConfig) return;
+    host.write(dest, content);
+  };
+  const options = {
+    projectName: name,
+    projectRoot: root,
+    offsetFromRoot: offsetFromRoot(root),
+    sourceOffset: offsetFromRoot(source),
+    meshYmlPath,
+    tsconfigName: path.basename(tsconfig),
+    hasSpec: host.exists(joinPathFragments(root, 'tsconfig.spec.json')),
+  };
+  generateFiles(missing, path.join(__dirname, 'templates/root'), root, options);
+  if (
+    serve.options.mainPath === joinPathFragments(source, 'main.ts') &&
+    !host.exists(serve.options.mainPath)
+  ) {
+    generateFiles(
+      missing,
+      path.join(__dirname, 'templates/src'),
+      source,
+      options
+    );
   }
 }
 
-export default function update(host: Tree) {
-  const graphqlMeshProjects = getGraphqlMeshProjects(host);
+export default function update(host: Tree): GeneratorCallback | undefined {
+  let migrated = false;
+  for (const [name, project] of getGraphqlMeshProjects(host)) {
+    if (
+      project.projectType !== 'application' ||
+      project.targets.serve?.executor !== '@diogovcs/graphql-mesh:serve'
+    )
+      continue;
+    migrateApp(host, name, project);
+    migrated = true;
+  }
+  if (!migrated) return;
 
-  graphqlMeshProjects.forEach((projectConfiguration: ProjectConfiguration, appName: string) => {
-
-      if (projectConfiguration.projectType === 'application') {
-        if (projectConfiguration.targets["serve"]) {
-          updateServeTarget(projectConfiguration);
-          addStartTarget(projectConfiguration);
-          updateBuildTarget(projectConfiguration);
-          updateTestTarget(projectConfiguration);
-
-          updateProjectConfiguration(host, appName, projectConfiguration);
-
-          addDependenciesToPackageJson(host, {},
-            {
-              "@graphql-mesh/plugin-mock": "^0.1.4",
-              "ts-node-dev": "^2.0.0",
-              "module-alias": "^2.2.2",
-            });
-
-          removeDependenciesFromPackageJson(host, [], ["@babel/preset-env", "@babel/preset-typescript"])
-
-          updatePackagesInPackageJson(
-            path.join(__dirname, '../../../', 'migrations.json'),
-            '1.0.0'
-          );
-
-          renameSync(`${projectConfiguration.root}/tsconfig.lib.json`,
-            `${projectConfiguration.root}/tsconfig.app.json`, (error: Error | null) => {
-              logger.warn("Error renaming tsconfig.lib.json to tsconfig.app.json")
-            })
-
-          renameSync(`${projectConfiguration.root}/jest.config.js`, `${projectConfiguration.root}/jest.config.ts`, (error: Error | null) => {
-            logger.warn("Error renaming jest.config.js to jest.config.ts")
-          })
-
-          deleteFile(`${projectConfiguration.root}/babel-jest.config.json`)
-
-          generateSrcFiles(host, projectConfiguration);
-
-          generateRootFiles(host, projectConfiguration)
-        }
-      }
-    }
-  );
-}
-
-function generateRootFiles(host: Tree, projectConfiguration: ProjectConfiguration) {
-
-  const templateOptions = {
-    ...names(projectConfiguration.name),
-    projectRoot: projectConfiguration.root,
-    projectName: projectConfiguration.name,
-    offsetFromRoot: offsetFromRoot(projectConfiguration.root),
+  const pkg = readJson(host, 'package.json');
+  if (pkg.scripts?.['ts-node-dev'] === undefined) {
+    updateJson(host, 'package.json', (value) => ({
+      ...value,
+      scripts: { ...value.scripts, 'ts-node-dev': 'ts-node-dev' },
+    }));
+  }
+  const required = {
+    '@graphql-mesh/plugin-mock': '^0.1.4',
+    'ts-node-dev': '^2.0.0',
+    'module-alias': '^2.2.2',
   };
-
-  generateFiles(
-    host,
-    path.join(__dirname, "./templates/root"),
-    projectConfiguration.root,
-    templateOptions
+  const missing = Object.fromEntries(
+    Object.entries(required).filter(
+      ([name]) =>
+        !pkg.dependencies?.[name] &&
+        !pkg.devDependencies?.[name] &&
+        !pkg.optionalDependencies?.[name] &&
+        !pkg.peerDependencies?.[name]
+    )
   );
-}
-
-function generateSrcFiles(host: Tree, projectConfiguration: ProjectConfiguration) {
-
-  const templateOptions = {
-    ...names(projectConfiguration.name),
-    projectRoot: projectConfiguration.root,
-    projectName: projectConfiguration.name,
-    offsetFromRoot: offsetFromRoot(projectConfiguration.root),
-  };
-
-  generateFiles(
-    host,
-    path.join(__dirname, "./templates/src"),
-    projectConfiguration.sourceRoot,
-    templateOptions
-  );
+  if (Object.keys(missing).length)
+    return addDependenciesToPackageJson(host, {}, missing);
 }

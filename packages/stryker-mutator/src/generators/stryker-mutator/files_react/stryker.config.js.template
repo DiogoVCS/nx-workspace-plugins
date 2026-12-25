@@ -15,7 +15,8 @@ module.exports = {
     projectType: 'custom',
     config: { testEnvironment: 'jsdom' },
     configFile: './<%= projectRoot %>/jest.config.js',
-    enableFindRelatedTests: true,
+    // Discover the project suite even when sandbox paths have aliases.
+    enableFindRelatedTests: false,
   },
   htmlReporter: {
     fileName: 'dist/reports/mutation/html/<%= projectRoot %>/stryker.html',

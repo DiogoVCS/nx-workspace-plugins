@@ -1,6 +1,4 @@
-import {ProjectConfiguration} from "nx/src/config/workspace-json-project-json";
-import {getProjects} from "nx/src/generators/utils/project-configuration";
-import {Tree} from "@nrwl/devkit";
+import { getProjects, ProjectConfiguration, Tree } from '@nrwl/devkit';
 
 export function getGraphqlMeshProjects(tree: Tree) {
   const projects = getProjects(tree);
@@ -14,14 +12,10 @@ export function getGraphqlMeshProjects(tree: Tree) {
   return filtered;
 }
 
-export function isGraphqlMeshProject(project: any): boolean {
-  return ['build', 'serve', 'start']
-    .map((command: string) => {
-      const target =
-        project.targets && project.targets[command]
-          ? project.targets[command]
-          : {};
-      return (target && target.executor === `@diogovcs/graphql-mesh:${command}`);
-    })
-    .some((value: boolean) => value === true);
+export function isGraphqlMeshProject(project: ProjectConfiguration): boolean {
+  return ['build', 'serve', 'start'].some(
+    (command: string) =>
+      project?.targets?.[command]?.executor ===
+      `@diogovcs/graphql-mesh:${command}`
+  );
 }

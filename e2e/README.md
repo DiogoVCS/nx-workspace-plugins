@@ -5,18 +5,27 @@ Use Node 18.20.8 and npm 10.8.2. From the repository root run
 ```sh
 npm ci
 npx nx run-many --target=e2e --all --parallel=1 --skip-nx-cache
+npx nx run graphql-mesh:test-migration --skip-nx-cache
 ```
 
 For one plugin run `npx nx e2e graphql-mesh-e2e --skip-nx-cache` or
 `npx nx e2e stryker-mutator-e2e --skip-nx-cache`.
 
-Nx builds each dependency first. Each test creates a temporary integrated
+Nx builds each dependency first. Each E2E suite creates a temporary integrated
 workspace with spaces in its path, installs the locked consumer toolchain,
 packs the plugin from dist, and installs the tarball offline. The consumer
 uses legacy peer resolution and explicitly supplies build tools and runners.
 This tests the installed entry points with those dependencies present.
 It does not prove that installing the plugin alone supplies every dependency.
 The first npm ci in each workspace may need registry access.
+
+The separate Mesh migration test installs the built tarball with npm in a
+fresh workspace. It reads the installed package’s `nx-migrations` entry,
+loads the factory from `migrations.json`, then runs `nx migrate` twice using
+a migration plan built from that entry. It checks that the first run adds
+the start target and the second reports no changes. Both runs must preserve
+the customized entry point, Jest, TypeScript and Babel files, and the shared
+Babel preset version. This fixture uses npm install and may access the registry.
 
 ## Coverage on Nx 15.0.4
 
@@ -29,9 +38,10 @@ The first npm ci in each workspace may need registry access.
 | Mesh generator default and single-file mode with directory and tags | Dry run only |
 | Single-file Mesh build with local JSON Schema, TypeScript artifacts, compiled copy, invalid YAML | Passed |
 | Mesh build with absolute env file, start and GraphQL query against a loopback HTTP source | Passed |
+| Installed Mesh migration manifest and factory, custom file preservation and repeat run | Passed |
 | Windows and macOS | CI jobs configured, pending verification |
 | Package-based workspaces, Yarn, pnpm, Angular and NestJS applications | Untested |
-| Mesh split YAML execution, JS-only builds, serve, relative env files and full generator installation | Untested, coordinate against #21 |
+| Mesh split YAML execution, JS-only builds, serve, relative env files and full generator installation | Untested |
 
 The Stryker test checks generated paths before substituting a small mutation
 configuration that controls concurrency, reporting and coverage. The Mesh
@@ -39,11 +49,9 @@ build uses a fixture project independently of the generator preview.
 
 ## Follow-up gates
 
-- Mesh migration is blocked. Compare the built package's nx-migrations
-  metadata with `npm pack ./dist/packages/graphql-mesh --dry-run`.
-  The advertised migrations.json is missing. Before shipping it, exercise
-  migration on a disposable project with custom main.ts, Jest and TypeScript
-  settings and check that user changes survive.
+- The migration test supplies its own plan. Automatic version discovery
+  from a published package and production builds of migrated applications
+  remain untested.
 - Keep the three OS jobs on the pinned toolchain. After modernization,
   repeat on the oldest and newest Node versions supported by each selected
   Nx release, first with npm integrated workspaces, then separate package
