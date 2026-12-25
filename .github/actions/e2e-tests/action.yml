@@ -3,5 +3,5 @@ description: 'Runs the e2e tests'
 runs:
   using: "composite"
   steps:
-    - run: npx nx e2e graphql-mesh-e2e
+    - run: npx nx run-many --target=e2e --all --parallel=1 --skip-nx-cache
       shell: bash

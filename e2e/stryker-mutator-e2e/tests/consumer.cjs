@@ -1,0 +1,84 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+require('../../workspace.cjs')(
+  'stryker-mutator',
+  ({ write, read, file, json, nx, fail }) => {
+    const root = 'apps/team/api';
+    for (const [name, dir] of [
+      ['api', root],
+      ['other', 'apps/other'],
+    ]) {
+      write(dir + '/project.json', {
+        name,
+        root: dir,
+        sourceRoot: dir + '/src',
+        targets: {},
+      });
+    }
+    const generator = '@diogovcs/stryker-mutator:stryker-mutator';
+    nx('g', generator, 'api,other', '--interactive=false');
+    for (const dir of [root, 'apps/other']) {
+      assert.equal(
+        json(dir + '/project.json').targets.mutate.options.strykerConfig,
+        dir + '/stryker.config.js'
+      );
+      assert.equal(
+        require(file(dir + '/stryker.config.js')).jest.configFile,
+        './' + dir + '/jest.config.js'
+      );
+    }
+    const js = root + '/jest.config.js';
+    const config = root + '/stryker.config.js';
+    write(root + '/src/value.js', 'module.exports = [true,false];');
+    write(
+      root + '/src/value.test.js',
+      "test('first',()=>expect(require('./value')[0]).toBe(true))"
+    );
+    write(root + '/jest.config.ts', "export default {testEnvironment:'node'};");
+    const options = {
+      testRunner: 'jest',
+      jest: {
+        projectType: 'custom',
+        configFile: './' + js,
+        enableFindRelatedTests: false,
+      },
+      plugins: ['@stryker-mutator/jest-runner'],
+      coverageAnalysis: 'off',
+      concurrency: 1,
+      reporters: ['json', 'clear-text'],
+      mutate: ['missing.js'],
+      incrementalFile: 'incremental.json',
+    };
+    const save = () =>
+      write(config, 'module.exports = ' + JSON.stringify(options));
+    save();
+    const args = ['run', 'api:mutate', '--mutate=' + root + '/src/value.js'];
+    nx(...args, '--incremental');
+    assert.ok(!fs.existsSync(file(js)));
+    assert.ok(json('incremental.json').files);
+    const report = json('reports/mutation/mutation.json');
+    assert.deepEqual(Object.keys(report.files), [root + '/src/value.js']);
+    const statuses = Object.values(report.files)[0].mutants.map(
+      (m) => m.status
+    );
+    for (const status of ['Killed', 'Survived'])
+      assert.ok(statuses.includes(status), JSON.stringify(report));
+    options.thresholds = { high: 100, low: 100, break: 100 };
+    save();
+    fail(/threshold|breaking point/i, ...args);
+    assert.ok(!fs.existsSync(file(js)));
+    fs.unlinkSync(file(root + '/jest.config.ts'));
+    const original = 'module.exports = {};';
+    write(js, original);
+    delete options.thresholds;
+    save();
+    nx(...args);
+    assert.equal(read(js), original);
+    fail(
+      /missing.config.js/,
+      'run',
+      'api:mutate',
+      '--strykerConfig=missing.config.js'
+    );
+  }
+);
