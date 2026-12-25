@@ -33,7 +33,7 @@ module.exports = async function query({ root, env, cli }) {
       if (!res) continue;
       const data = await res.json();
       assert.deepEqual(data, { data: { hello: { message: '/hello' } } });
-      return;
+      return data;
     }
     assert.fail(log);
   } finally {

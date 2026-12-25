@@ -25,3 +25,11 @@ See [installed-consumer results](README.md) for the gateway scenarios.
 Package-based layouts, pnpm and Yarn remain untested. Repeat the baseline
 against each newly selected Nx and Node pair after modernization before
 advertising compatibility.
+
+## Composed workspace
+
+Passed on Linux with the versions above. A generated React library shares
+an integrated workspace with the Mesh gateway. The test queries the local
+gateway, saves the JSON result, then renders its message in the library
+with Jest and jsdom. The HTTP client runs in Node. Browser networking,
+CORS, frontend bundles and production deployment remain untested.
