@@ -32,6 +32,7 @@ Babel preset version. This fixture uses npm install and may access the registry.
 | Scenario | Linux with npm |
 | --- | --- |
 | Stryker generator, default preset, two nested projects and target paths | Passed |
+| Angular, NestJS and Node generator output and invalid preset rejection | Passed (configuration only) |
 | Real Jest runner with TS-only and JS-only Jest configs | Passed |
 | Both Jest configs preserved byte-for-byte during and after success and threshold failure | Passed |
 | File override, incremental output, killed and surviving mutants, threshold failure, cleanup after both outcomes, missing config | Passed |
