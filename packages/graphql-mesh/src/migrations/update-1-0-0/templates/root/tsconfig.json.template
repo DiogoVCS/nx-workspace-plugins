@@ -9,10 +9,10 @@
   "include": [],
   "references": [
     {
-      "path": "./tsconfig.app.json"
-    },
+      "path": "./<%= tsconfigName %>"
+    }<% if (hasSpec) { %>,
     {
       "path": "./tsconfig.spec.json"
-    }
+    }<% } %>
   ]
 }

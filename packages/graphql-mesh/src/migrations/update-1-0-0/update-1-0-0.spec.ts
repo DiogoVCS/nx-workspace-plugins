@@ -61,6 +61,7 @@ describe('update-1.0.0 migration', () => {
   describe('targets', () => {
     it('makes serve depend on build and sets its new options', () => {
       addOldMeshApp();
+      tree.delete('apps/my-mesh/tsconfig.lib.json');
 
       update(tree);
 
@@ -116,6 +117,7 @@ describe('update-1.0.0 migration', () => {
 
     it('points build to tsconfig.app.json and keeps its options', () => {
       addOldMeshApp();
+      tree.delete('apps/my-mesh/tsconfig.lib.json');
 
       update(tree);
 
@@ -123,12 +125,15 @@ describe('update-1.0.0 migration', () => {
         readProjectConfiguration(tree, 'my-mesh').targets.build.options
       ).toEqual({
         meshYmlPath: 'apps/my-mesh/config',
+        rootPath: 'apps/my-mesh',
+        outputPath: 'dist/apps/my-mesh',
         tsconfigPath: 'apps/my-mesh/tsconfig.app.json',
       });
     });
 
     it('points test to jest.config.ts', () => {
       addOldMeshApp();
+      tree.delete('apps/my-mesh/jest.config.js');
 
       update(tree);
 
@@ -155,23 +160,109 @@ describe('update-1.0.0 migration', () => {
   });
 
   describe('files', () => {
-    it('replaces tsconfig.lib.json, jest.config.js and the babel config', () => {
+    it('preserves legacy files and their active settings', () => {
       addOldMeshApp();
-
       update(tree);
-
-      expect(tree.exists('apps/my-mesh/tsconfig.lib.json')).toBe(false);
-      expect(tree.exists('apps/my-mesh/jest.config.js')).toBe(false);
-      expect(tree.exists('apps/my-mesh/babel-jest.config.json')).toBe(false);
-      expect(tree.exists('apps/my-mesh/tsconfig.app.json')).toBe(true);
-      expect(tree.exists('apps/my-mesh/tsconfig.json')).toBe(true);
-      expect(tree.exists('apps/my-mesh/jest.config.ts')).toBe(true);
+      const { build, test, serve } = readProjectConfiguration(
+        tree,
+        'my-mesh'
+      ).targets;
+      expect(test.options.jestConfig).toBe('apps/my-mesh/jest.config.js');
+      expect(build.options.tsconfigPath).toBe('apps/my-mesh/tsconfig.lib.json');
+      expect(serve.options.tsConfigPath).toBe(build.options.tsconfigPath);
+      expect(tree.exists('apps/my-mesh/jest.config.ts')).toBe(false);
+      expect(tree.exists('apps/my-mesh/babel-jest.config.json')).toBe(true);
       expect(tree.exists('apps/my-mesh/src/main.ts')).toBe(true);
       expect(tree.exists('apps/my-mesh/src/aliases.ts')).toBe(true);
     });
 
+    it('keeps customized files, targets, scripts and shared dependencies on repeated runs', () => {
+      addOldMeshApp('api', {
+        serve: {
+          executor: '@diogovcs/graphql-mesh:serve',
+          dependsOn: ['build'],
+          options: {
+            mainPath: 'custom.ts',
+            tsConfigPath: 'custom.json',
+            meshYmlPath: 'settings',
+          },
+        },
+        build: {
+          executor: '@diogovcs/graphql-mesh:build',
+          options: { tsconfigPath: 'build.json', outputPath: 'out' },
+        },
+        test: {
+          executor: '@nrwl/jest:jest',
+          options: { jestConfig: 'custom.jest.js' },
+        },
+      });
+      const files = [
+        'src/main.ts',
+        'src/aliases.ts',
+        'jest.config.js',
+        'jest.config.ts',
+        'babel-jest.config.json',
+        'tsconfig.json',
+        'tsconfig.app.json',
+        'tsconfig.lib.json',
+      ];
+      for (const file of files)
+        tree.write('apps/api/' + file, 'custom ' + file);
+      tree.write(
+        'package.json',
+        JSON.stringify({
+          scripts: { 'ts-node-dev': 'custom' },
+          dependencies: { 'module-alias': '1.0.0' },
+        })
+      );
+      update(tree);
+      const first = tree.read('workspace.json', 'utf-8');
+      expect(update(tree)).toBeUndefined();
+      expect(tree.read('workspace.json', 'utf-8')).toBe(first);
+      for (const file of files)
+        expect(tree.read('apps/api/' + file, 'utf-8')).toBe('custom ' + file);
+      const { serve, build, test } = readProjectConfiguration(
+        tree,
+        'api'
+      ).targets;
+      expect(serve.dependsOn).toEqual(['build']);
+      expect(serve.options).toMatchObject({
+        mainPath: 'custom.ts',
+        tsConfigPath: 'custom.json',
+      });
+      expect(build.options).toMatchObject({
+        tsconfigPath: 'build.json',
+        outputPath: 'out',
+      });
+      expect(test.options.jestConfig).toBe('custom.jest.js');
+      expect(readJson(tree, 'package.json')).toMatchObject({
+        scripts: { 'ts-node-dev': 'custom' },
+        dependencies: { 'module-alias': '1.0.0' },
+      });
+    });
+
+    it('completes a partial migration without overwriting main or Jest', () => {
+      addOldMeshApp();
+      tree.delete('apps/my-mesh/jest.config.js');
+      tree.write(
+        'apps/my-mesh/jest.config.ts',
+        'export default {verbose:true}'
+      );
+      tree.write('apps/my-mesh/src/main.ts', 'custom');
+      update(tree);
+      expect(tree.read('apps/my-mesh/src/main.ts', 'utf-8')).toBe('custom');
+      expect(tree.read('apps/my-mesh/jest.config.ts', 'utf-8')).toBe(
+        'export default {verbose:true}'
+      );
+      expect(
+        readProjectConfiguration(tree, 'my-mesh').targets.test.options
+          .jestConfig
+      ).toBe('apps/my-mesh/jest.config.ts');
+    });
+
     it('uses the project name in the new files', () => {
       addOldMeshApp();
+      tree.delete('apps/my-mesh/jest.config.js');
 
       update(tree);
 
@@ -195,14 +286,14 @@ describe('update-1.0.0 migration', () => {
   });
 
   describe('package.json', () => {
-    it('removes the babel presets and adds the new dev dependencies', () => {
+    it('keeps the babel presets and adds the new dev dependencies', () => {
       addOldMeshApp();
 
       update(tree);
 
       const { devDependencies } = readJson(tree, 'package.json');
-      expect(devDependencies).not.toHaveProperty('@babel/preset-env');
-      expect(devDependencies).not.toHaveProperty('@babel/preset-typescript');
+      expect(devDependencies).toHaveProperty('@babel/preset-env');
+      expect(devDependencies).toHaveProperty('@babel/preset-typescript');
       expect(devDependencies).toEqual(
         expect.objectContaining({
           jest: '^28.0.0',
@@ -221,6 +312,14 @@ describe('update-1.0.0 migration', () => {
   });
 
   describe('projects it leaves alone', () => {
+    it('leaves a non-Mesh serve target alone even when build uses Mesh', () => {
+      addOldMeshApp('api', { serve: { executor: 'other:serve' } });
+      const before = tree.read('workspace.json', 'utf-8');
+      expect(update(tree)).toBeUndefined();
+      expect(tree.read('workspace.json', 'utf-8')).toBe(before);
+      expect(tree.exists('apps/api/src/main.ts')).toBe(false);
+    });
+
     it('skips graphql-mesh libraries', () => {
       addProjectConfiguration(tree, 'mesh-lib', {
         root: 'libs/mesh-lib',
