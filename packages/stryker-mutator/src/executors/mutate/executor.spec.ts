@@ -150,7 +150,7 @@ describe('Mutate Executor', () => {
       mockedLoadStrykerConfig.mockResolvedValue({
         jest: { configFile: './jest.config.ts' },
       });
-      mockedExistsSync.mockReturnValue(true);
+      mockedExistsSync.mockImplementation((file) => file === jestConfigTsPath);
       mockedReadFileSync.mockReturnValue(
         Buffer.from('export default { displayName: "my-app" };')
       );
@@ -158,6 +158,28 @@ describe('Mutate Executor', () => {
         outputText: TRANSPILED_JEST_CONFIG,
         diagnostics: [],
       });
+    });
+
+    it('skips transpilation when JavaScript already exists', async () => {
+      mockedExistsSync.mockReturnValue(true);
+
+      await run({ strykerConfig: './stryker.config.js' });
+
+      expect(mockedTranspileModule).not.toHaveBeenCalled();
+      expect(mockedExecSync).toHaveBeenCalledTimes(1);
+      expect(mockedRmSync).not.toHaveBeenCalled();
+    });
+
+    it('does not clean up a file created by another writer', async () => {
+      mockedWriteFileSync.mockImplementationOnce(() => {
+        throw new Error('EEXIST');
+      });
+
+      await expect(
+        run({ strykerConfig: './stryker.config.js' })
+      ).rejects.toThrow('EEXIST');
+      expect(mockedRmSync).not.toHaveBeenCalled();
+      expect(mockedExecSync).not.toHaveBeenCalled();
     });
 
     it('transpiles jest.config.ts to a CommonJS jest.config.js', async () => {
@@ -191,7 +213,8 @@ describe('Mutate Executor', () => {
       expect(mockedExistsSync).toHaveBeenCalledWith(jestConfigTsPath);
       expect(mockedWriteFileSync).toHaveBeenCalledWith(
         jestConfigJsPath,
-        expect.any(String)
+        expect.any(String),
+        { flag: 'wx' }
       );
     });
 
@@ -199,7 +222,9 @@ describe('Mutate Executor', () => {
       const output = await run({ strykerConfig: './stryker.config.js' });
 
       expect(output).toEqual({ success: true });
-      expect(mockedRmSync).toHaveBeenCalledWith(jestConfigJsPath);
+      expect(mockedRmSync).toHaveBeenCalledWith(jestConfigJsPath, {
+        force: true,
+      });
     });
 
     it('deletes the generated jest.config.js when stryker fails', async () => {
@@ -210,7 +235,9 @@ describe('Mutate Executor', () => {
       const output = await run({ strykerConfig: './stryker.config.js' });
 
       expect(output).toEqual({ success: false });
-      expect(mockedRmSync).toHaveBeenCalledWith(jestConfigJsPath);
+      expect(mockedRmSync).toHaveBeenCalledWith(jestConfigJsPath, {
+        force: true,
+      });
     });
 
     it('creates jest.config.js before running stryker', async () => {

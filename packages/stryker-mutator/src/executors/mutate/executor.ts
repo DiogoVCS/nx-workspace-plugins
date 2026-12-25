@@ -26,41 +26,6 @@ export async function strykerExecutor(
     strykerCommand += ` "${strykerConfigPath}"`;
   }
 
-  let needsTranspiling = false;
-  let jestConfigJsPath;
-
-  if (strykerConfig?.['jest']?.['configFile']) {
-    const configFile = strykerConfig['jest']['configFile'];
-
-    const jestConfigFileJs = configFile.replace(
-      '/jest.config.ts',
-      '/jest.config.js'
-    );
-    const jestConfigFileTs = configFile.replace(
-      '/jest.config.js',
-      '/jest.config.ts'
-    );
-
-    jestConfigJsPath = path.resolve(context.root, jestConfigFileJs);
-    const jestConfigTsPath = path.resolve(context.root, jestConfigFileTs);
-
-    if (existsSync(jestConfigTsPath)) {
-      needsTranspiling = true;
-
-      const jestConfig = readFileSync(jestConfigTsPath).toString();
-
-      let result = tsCompile(jestConfig);
-      result = result.replace('exports.default', 'module.exports');
-      result = result.replace(
-        'Object.defineProperty(exports, "__esModule", { value: true });',
-        ''
-      );
-      result = result.replace('"use strict";', '');
-
-      writeFileSync(jestConfigJsPath, result);
-    }
-  }
-
   if (options.incremental) {
     strykerCommand += ` --incremental`;
   }
@@ -70,28 +35,47 @@ export async function strykerExecutor(
     strykerCommand += ` --mutate "${options.mutate}"`;
   }
 
+  const generatedConfig = generateJestConfig(
+    context.root,
+    strykerConfig?.jest?.configFile
+  );
+
   try {
     execSync(strykerCommand, { stdio: [0, 1, 2] });
-
-    if (needsTranspiling && jestConfigJsPath) {
-      rmSync(jestConfigJsPath);
-    }
+    return { success: true };
   } catch (error) {
-    if (needsTranspiling && jestConfigJsPath && existsSync(jestConfigJsPath)) {
-      rmSync(jestConfigJsPath);
+    return { success: false };
+  } finally {
+    if (generatedConfig) {
+      rmSync(generatedConfig, { force: true });
     }
-    return {
-      success: false,
-    };
   }
+}
 
-  if (needsTranspiling && jestConfigJsPath && existsSync(jestConfigJsPath)) {
-    rmSync(jestConfigJsPath);
-  }
+function generateJestConfig(
+  root: string,
+  configFile?: string
+): string | undefined {
+  if (!configFile) return;
 
-  return {
-    success: true,
-  };
+  const configPath = path.resolve(root, configFile);
+  if (!/^jest\.config\.[jt]s$/.test(path.basename(configPath))) return;
+
+  const directory = path.dirname(configPath);
+  const jsPath = path.join(directory, 'jest.config.js');
+  const tsPath = path.join(directory, 'jest.config.ts');
+  if (existsSync(jsPath) || !existsSync(tsPath)) return;
+
+  const result = tsCompile(readFileSync(tsPath).toString())
+    .replace('exports.default', 'module.exports')
+    .replace(
+      'Object.defineProperty(exports, "__esModule", { value: true });',
+      ''
+    )
+    .replace('"use strict";', '');
+
+  writeFileSync(jsPath, result, { flag: 'wx' });
+  return jsPath;
 }
 
 function tsCompile(source: string, options: TranspileOptions = null): string {
