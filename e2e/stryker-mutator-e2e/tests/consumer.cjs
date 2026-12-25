@@ -66,13 +66,14 @@ require('../../workspace.cjs')(
       '--interactive=false'
     );
     const js = root + '/jest.config.js';
+    const ts = root + '/jest.config.ts';
     const config = root + '/stryker.config.js';
     write(root + '/src/value.js', 'module.exports = [true,false];');
     write(
       root + '/src/value.test.js',
       "test('first',()=>expect(require('./value')[0]).toBe(true))"
     );
-    write(root + '/jest.config.ts', "export default {testEnvironment:'node'};");
+    write(ts, "export default {testEnvironment:'node'};");
     const options = {
       testRunner: 'jest',
       jest: {
@@ -105,13 +106,46 @@ require('../../workspace.cjs')(
     save();
     fail(/threshold|breaking point/i, ...args);
     assert.ok(!fs.existsSync(file(js)));
-    fs.unlinkSync(file(root + '/jest.config.ts'));
+    fs.unlinkSync(file(ts));
     const original = 'module.exports = {};';
     write(js, original);
     delete options.thresholds;
     save();
     nx(...args);
     assert.equal(read(js), original);
+
+    // Read the actual workspace files from inside Jest, even when Stryker
+    // runs tests in a sandbox. Distinct contents catch temporary overwrites.
+    const configs = [
+      [file(js), '// user JS\r\nmodule.exports = { verbose: false };\r\n'],
+      [file(ts), '// user TS\nexport default { verbose: true };\n'],
+    ];
+    for (const [path, contents] of configs) fs.writeFileSync(path, contents);
+    const marker = file('checked-jest-configs.txt');
+    write(
+      root + '/src/configs.test.js',
+      `const fs = require('fs');
+test('both user configs survive during mutation testing', () => {
+  for (const [path, contents] of ${JSON.stringify(configs)}) {
+    expect(fs.readFileSync(path)).toEqual(Buffer.from(contents));
+  }
+  fs.writeFileSync(${JSON.stringify(marker)}, 'checked');
+});
+`
+    );
+    function assertPreserved() {
+      assert.equal(fs.readFileSync(marker, 'utf8'), 'checked');
+      fs.unlinkSync(marker);
+      for (const [path, contents] of configs)
+        assert.deepEqual(fs.readFileSync(path), Buffer.from(contents));
+    }
+    nx(...args);
+    assertPreserved();
+    options.thresholds = { high: 100, low: 100, break: 100 };
+    save();
+    fail(/threshold|breaking point/i, ...args);
+    assertPreserved();
+
     fail(
       /missing.config.js/,
       'run',

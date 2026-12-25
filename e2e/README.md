@@ -25,6 +25,7 @@ The first npm ci in each workspace may need registry access.
 | Stryker generator, default preset, two nested projects and target paths | Passed |
 | Angular, NestJS and Node generator output and invalid preset rejection | Passed (configuration only) |
 | Real Jest runner with TS-only and JS-only Jest configs | Passed |
+| Both Jest configs preserved byte-for-byte during and after success and threshold failure | Passed |
 | File override, incremental output, killed and surviving mutants, threshold failure, cleanup after both outcomes, missing config | Passed |
 | Mesh generator default and single-file mode with directory and tags | Dry run only |
 | Single-file Mesh build with local JSON Schema, TypeScript artifacts, compiled copy, invalid YAML | Passed |
@@ -39,9 +40,6 @@ build uses a fixture project independently of the generator preview.
 
 ## Follow-up gates
 
-- After #22, leave jest.config.ts in place when writing jest.config.js in
-  the JS-only scenario and assert the original bytes survive both outcomes.
-  On the baseline the executor overwrites and removes that file.
 - Mesh migration is blocked. Compare the built package's nx-migrations
   metadata with `npm pack ./dist/packages/graphql-mesh --dry-run`.
   The advertised migrations.json is missing. Before shipping it, exercise
