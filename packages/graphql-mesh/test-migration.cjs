@@ -30,14 +30,42 @@ test('the installed Mesh package migrates a customized Nx workspace exactly once
     npm_config_fund: 'false',
     npm_config_legacy_peer_deps: 'true',
   };
-  const run = (...args) =>
-    execFileSync(process.execPath, args, {
-      cwd: root,
-      env,
-      encoding: 'utf8',
-      timeout: 240000,
-    });
   const npm = process.env.npm_execpath.replace(/npx-cli\.js$/, 'npm-cli.js');
+  const run = (...args) => {
+    const installing = args[0] === npm && args[1] === 'install';
+    const timeout = (installing ? 15 : 4) * 60_000;
+    const started = Date.now();
+    const command = [process.execPath, ...args]
+      .map((arg) => JSON.stringify(arg))
+      .join(' ');
+    try {
+      return execFileSync(process.execPath, args, {
+        cwd: root,
+        env,
+        encoding: 'utf8',
+        timeout,
+        stdio: 'pipe',
+      });
+    } catch (error) {
+      throw new Error(
+        [
+          command +
+            ' failed after ' +
+            (Date.now() - started) +
+            'ms (limit ' +
+            timeout +
+            'ms)',
+          error.message,
+          error.stdout,
+          error.stderr,
+        ].join('\n'),
+        { cause: error }
+      );
+    } finally {
+      if (installing)
+        t.diagnostic(command + ' took ' + (Date.now() - started) + 'ms');
+    }
+  };
   const dist = path.resolve(__dirname, '../../dist/packages/graphql-mesh');
   const [archive] = JSON.parse(run(npm, 'pack', dist, '--silent', '--json'));
   const plugin = '@diogovcs/graphql-mesh';
