@@ -1,6 +1,6 @@
 import { execSync } from 'child_process';
 
-import executor from './executor';
+import executor, { startEnvironment } from './executor';
 import { StartExecutorSchema } from './schema';
 import { readEnvFile } from '../../utils/env-file';
 
@@ -95,7 +95,17 @@ describe('Start Executor', () => {
     it('keeps the existing environment variables', async () => {
       await executor({ ...options, envFile: 'apps/my-mesh/.env' });
 
-      expect(executedOptions()?.env?.PATH).toBe(process.env.PATH);
+      const env = executedOptions().env;
+      const pathKeys = (values: NodeJS.ProcessEnv) =>
+        Object.keys(values).filter((key) =>
+          process.platform === 'win32'
+            ? key.toUpperCase() === 'PATH'
+            : key === 'PATH'
+        );
+      const inherited = pathKeys(process.env);
+      expect(inherited).toHaveLength(1);
+      expect(pathKeys(env)).toEqual(inherited);
+      expect(env[inherited[0]]).toBe(process.env.PATH);
     });
 
     it('does not change process.env', async () => {
@@ -103,5 +113,30 @@ describe('Start Executor', () => {
 
       expect(process.env.KEY).toBeUndefined();
     });
+  });
+});
+
+describe('start environment', () => {
+  it.each(['Path', 'PATH'])(
+    'preserves Windows %s and merges overrides without aliases',
+    (key) => {
+      const inherited = { [key]: 'C:\\tools', Other: 'keep' };
+      expect(startEnvironment(inherited, {}, 'win32')).toEqual(inherited);
+      const alternate = key === 'Path' ? 'PATH' : 'Path';
+      expect(
+        startEnvironment(
+          inherited,
+          { [alternate]: 'replacement', pAtH: 'last' },
+          'win32'
+        )
+      ).toEqual({ [key]: 'last', Other: 'keep' });
+      expect(inherited[key]).toBe('C:\\tools');
+    }
+  );
+
+  it('keeps differently cased POSIX variables independent', () => {
+    expect(
+      startEnvironment({ PATH: '/bin', Path: 'old' }, { Path: 'new' }, 'linux')
+    ).toEqual({ PATH: '/bin', Path: 'new' });
   });
 });

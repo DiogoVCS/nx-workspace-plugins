@@ -67,7 +67,11 @@ test('the installed Mesh package migrates a customized Nx workspace exactly once
     }
   };
   const dist = path.resolve(__dirname, '../../dist/packages/graphql-mesh');
-  const [archive] = JSON.parse(run(npm, 'pack', dist, '--silent', '--json'));
+  const filename = require('../../tools/release/archive.cjs').installArchive(
+    'graphql-mesh',
+    root,
+    () => JSON.parse(run(npm, 'pack', dist, '--silent', '--json'))[0].filename
+  );
   const plugin = '@diogovcs/graphql-mesh';
   write('package.json', {
     name: 'sample',
@@ -78,7 +82,7 @@ test('the installed Mesh package migrates a customized Nx workspace exactly once
       '@nrwl/workspace': '15.0.4',
       typescript: '4.8.4',
       dotenv: '10.0.0',
-      [plugin]: 'file:' + archive.filename,
+      [plugin]: 'file:' + filename,
     },
     devDependencies: { '@babel/preset-env': '7.20.2' },
   });

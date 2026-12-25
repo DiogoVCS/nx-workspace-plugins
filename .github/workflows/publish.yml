@@ -1,70 +1,146 @@
-name: Publish to NPM
+name: Release candidates
 on:
-  workflow_dispatch:
-    inputs:
-      package:
-        type: choice
-        description: Choose package to publish
-        options:
-          - graphql-mesh
-          - stryker-mutator
-      bump:
-        type: choice
-        description: Choose a bump type
-        options:
-          - patch
-          - minor
-          - major
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: candidates-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NX_DAEMON: 'false'
+  CANDIDATE_DIR: ${{ github.workspace }}/candidate
+
 jobs:
-  build:
+  prepare:
     runs-on: ubuntu-latest
+    outputs:
+      hash: ${{ steps.plan.outputs.hash }}
+      release: ${{ steps.plan.outputs.release }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v2
+      - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
-
-      - name: Setup Node
-        uses: actions/setup-node@v2
+      - uses: actions/setup-node@v6
         with:
-          node-version: '16.x'
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Setup Git
-        run: |
-          git config user.name "DiogoVCS"
-          git config user.email "diogovalensoares@gmail.com"
-
-      - name: Unshallow
-        run: git fetch --prune
-
-      - name: Install dependencies 🔧
-        run: npm install --frozen-lockfile
-
-      - name: Version
-        shell: bash
-        run: npx nx run ${{ github.event.inputs.package }}:version --releaseAs=${{ github.event.inputs.bump }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build 🔧
-        run: npx nx run ${{ github.event.inputs.package }}:build
-
-      - name: Find Tag
-        id: tagger
-        uses: jimschubert/query-tag-action@v1
+          node-version: 18.20.8
+      - run: npm ci --prefer-offline
+      - run: node --test tools/release/release.test.cjs
+      - id: plan
+        run: node tools/release/build.cjs
+      - id: upload
+        uses: actions/upload-artifact@v4
         with:
-          commit-ish: 'HEAD~'
-          skip-unshallow: 'true'
+          name: archives-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate/
+          if-no-files-found: error
 
-      - name: Push new Tag
-        shell: bash
-        run: |
-          git push origin main --follow-tags --force
-        env:
-          TAG_NAME: ${{steps.tagger.outputs.tag}}
+  verify:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true' || github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PLAN_HASH: ${{ needs.prepare.outputs.hash }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 18.20.8
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            e2e/consumer/package-lock.json
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          merge-multiple: true
+          path: candidate
+      - run: npm ci --prefer-offline
+      - run: node tools/release/apply.cjs
+      - run: npx nx run-many --target=lint --all --skip-nx-cache
+      - run: npx nx run-many --target=test --all --parallel=1 --runInBand --skip-nx-cache
+      - run: npx nx run-many --target=build --all --skip-nx-cache
+      - uses: ./.github/actions/e2e-tests
+      - run: npx nx run graphql-mesh:test-migration --skip-nx-cache
 
-      - name: Publish package on NPM 📦
-        run: npm publish ./dist/packages/${{ github.event.inputs.package }} --access public
+  gate:
+    needs: [prepare, verify]
+    if: github.repository == 'DiogoVCS/nx-workspace-plugins' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node tools/release/publish.cjs gate
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+
+  npm:
+    environment: npm-production
+    needs: [prepare, gate]
+    if: github.repository == 'DiogoVCS/nx-workspace-plugins' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          merge-multiple: true
+          path: candidate
+      - run: node tools/release/publish.cjs npm
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN_HASH: ${{ needs.prepare.outputs.hash }}
+
+  github-release:
+    # Recover confirmed npm successes even if another publication failed.
+    needs: [prepare, verify, gate, npm]
+    if: >-
+      always() && needs.prepare.result == 'success' && needs.verify.result == 'success' &&
+      needs.gate.result == 'success' && needs.npm.result != 'skipped' &&
+      github.repository == 'DiogoVCS/nx-workspace-plugins' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          merge-multiple: true
+          path: candidate
+      - run: node tools/release/publish.cjs github
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN_HASH: ${{ needs.prepare.outputs.hash }}
