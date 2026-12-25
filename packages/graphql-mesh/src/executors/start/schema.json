@@ -3,7 +3,7 @@
   "outputCapture": "direct-nodejs",
   "$schema": "http://json-schema.org/schema",
   "cli": "nx",
-  "title": "Serve executor",
+  "title": "Start executor",
   "description": "",
   "type": "object",
   "properties": {

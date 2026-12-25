@@ -4,12 +4,12 @@ import {DEFAULT_CLI_PARAMS, findAndParseConfig, serveMesh} from '@graphql-mesh/c
 
 async function main() {
   const meshConfig = await findAndParseConfig({
-    dir: "<%= projectRoot %>/src"
+    dir: "<%= meshYmlPath %>"
   });
   const meshInstance$ = getMesh(meshConfig);
 
   const serveMeshOptions = {
-    baseDir: "./config",
+    baseDir: "<%= meshYmlPath %>",
     argsPort: 4000,
     getBuiltMesh: () => meshInstance$,
     logger: meshConfig.logger.child('Server'),
