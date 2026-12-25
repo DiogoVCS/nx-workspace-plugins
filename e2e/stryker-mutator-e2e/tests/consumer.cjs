@@ -7,6 +7,9 @@ require('../../workspace.cjs')(
     for (const [name, dir] of [
       ['api', root],
       ['other', 'apps/other'],
+      ['web', 'apps/web'],
+      ['service', 'apps/service'],
+      ['worker', 'apps/worker'],
     ]) {
       write(dir + '/project.json', {
         name,
@@ -27,6 +30,41 @@ require('../../workspace.cjs')(
         './' + dir + '/jest.config.js'
       );
     }
+    for (const [name, preset] of [
+      ['web', 'angular'],
+      ['service', 'nestjs'],
+      ['worker', 'node'],
+    ]) {
+      nx(
+        'generate',
+        generator,
+        name,
+        '--preset=' + preset,
+        '--interactive=false'
+      );
+      const dir = 'apps/' + name;
+      const generated = require(file(dir + '/stryker.config.js'));
+      assert.equal(generated.packageManager, 'npm');
+      assert.equal(generated.jest.configFile, './' + dir + '/jest.config.js');
+      assert.equal(
+        generated.mutate.includes('!./' + dir + '/src/environments/**/*'),
+        preset !== 'node'
+      );
+      if (preset === 'angular') {
+        assert.equal(generated.jest.config.testEnvironment, 'jsdom');
+        assert.ok(generated.mutate.includes('!./apps/web/src/polyfills.ts'));
+      } else {
+        assert.equal(generated.buildCommand, 'nx build ' + name);
+      }
+    }
+    fail(
+      /invalid|allowed|enum|choices/i,
+      'g',
+      generator,
+      'api',
+      '--preset=invalid',
+      '--interactive=false'
+    );
     const js = root + '/jest.config.js';
     const config = root + '/stryker.config.js';
     write(root + '/src/value.js', 'module.exports = [true,false];');

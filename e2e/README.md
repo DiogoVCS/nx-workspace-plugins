@@ -23,6 +23,7 @@ The first npm ci in each workspace may need registry access.
 | Scenario | Linux with npm |
 | --- | --- |
 | Stryker generator, default preset, two nested projects and target paths | Passed |
+| Angular, NestJS and Node generator output and invalid preset rejection | Passed (configuration only) |
 | Real Jest runner with TS-only and JS-only Jest configs | Passed |
 | File override, incremental output, killed and surviving mutants, threshold failure, cleanup after both outcomes, missing config | Passed |
 | Mesh generator default and single-file mode with directory and tags | Dry run only |
