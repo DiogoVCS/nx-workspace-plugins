@@ -62,5 +62,9 @@ jobs:
       - name: E2E Tests
         uses: ./.github/actions/e2e-tests
 
+      - name: Verify installed Mesh migration
+        run: npx nx run graphql-mesh:test-migration --skip-nx-cache
+        shell: bash
+
       - run: npx nx affected --target=build --parallel=3
         shell: bash

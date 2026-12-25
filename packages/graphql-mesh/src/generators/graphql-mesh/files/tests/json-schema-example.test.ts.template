@@ -1,22 +1,21 @@
-const { findAndParseConfig } = require('@graphql-mesh/cli');
-const { getMesh } = require('@graphql-mesh/runtime');
-const { readFile } = require('fs-extra');
-const { join } = require('path');
+import { findAndParseConfig } from '@graphql-mesh/cli';
+import { getMesh } from '@graphql-mesh/runtime';
+import { readFile } from 'fs/promises';
+import { join } from 'path';
 
 const mesh$ = findAndParseConfig({
-<% if (singleMeshFile === true) {%>
-  dir: join(__dirname, '../config')
-<%  } %>
-<% if (singleMeshFile === false) {%>
-  dir: join(__dirname, '../.compiled')
-<%  } %>
-}).then(config => getMesh(config));
+<% if (singleMeshFile) { %>
+  dir: join(__dirname, '../config'),
+<% } else { %>
+  dir: join(__dirname, '../.compiled'),
+<% } %>
+}).then((config) => getMesh(config));
 
 describe('JSON Schema Example', () => {
   it('should give correct response', async () => {
     const { execute } = await mesh$;
     const query = await readFile(join(__dirname, '../src/example-query.graphql'), 'utf8');
-    const result = await execute(query);
+    const result = await execute(query, {});
     expect(result?.data?.me?.firstName).toBeDefined();
     expect(result?.data?.me?.jobTitle).toBeDefined();
     expect(result?.data?.me?.lastName).toBeDefined();
