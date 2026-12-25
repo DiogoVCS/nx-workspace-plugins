@@ -35,23 +35,37 @@ module.exports = (plugin, check) =>
         process.env.PATH,
     };
     const cli = file('node_modules/nx/bin/nx.js');
-    function run(args, error) {
+    const npm = process.env.npm_execpath?.replace(/npx-cli\.js$/, 'npm-cli.js');
+    assert.ok(npm, 'Run with npx nx e2e');
+    function run(args, expectedError) {
+      const installing = args[0] === npm && ['ci', 'install'].includes(args[1]);
+      const timeout = (installing ? 15 : 4) * 60_000;
+      const started = Date.now();
       const result = spawnSync(process.execPath, args, {
         cwd: root,
         env,
         encoding: 'utf8',
-        timeout: 240000,
+        timeout,
       });
-      if (result.error) throw result.error;
-      const output = result.stdout + result.stderr;
-      if (error) {
-        assert.ok(result.status > 0, output);
-        assert.match(output, error);
-      } else assert.equal(result.status, 0, output);
+      const elapsed = Date.now() - started;
+      const command = [process.execPath, ...args]
+        .map((arg) => JSON.stringify(arg))
+        .join(' ');
+      const summary = `${command} took ${elapsed}ms (limit ${timeout}ms)`;
+      if (installing) t.diagnostic(summary);
+      const output = [result.stdout, result.stderr].join('\n');
+      const details = [
+        summary,
+        result.error?.message ?? 'exit ' + result.status,
+        output,
+      ].join('\n');
+      if (result.error) throw new Error(details, { cause: result.error });
+      if (expectedError) {
+        assert.ok(result.status > 0, details);
+        assert.match(output, expectedError, details);
+      } else assert.equal(result.status, 0, details);
       return result.stdout;
     }
-    const npm = process.env.npm_execpath?.replace(/npx-cli\.js$/, 'npm-cli.js');
-    assert.ok(npm, 'Run with npx nx e2e');
     for (const name of ['package.json', 'package-lock.json'])
       fs.copyFileSync(path.join(__dirname, 'consumer', name), file(name));
     run([npm, 'ci', '--prefer-offline', '--ignore-scripts']);
