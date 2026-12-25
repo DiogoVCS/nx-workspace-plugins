@@ -25,13 +25,8 @@ for (const p of plan.packages) {
       result
     );
   }
-  const file = 'packages/' + p.project + '/package.json';
-  const pkg = JSON.parse(fs.readFileSync(file));
-  assert.equal(pkg.name, '@diogovcs/' + p.project);
-  assert.ok(require('semver').lte(pkg.version, p.previous));
-  pkg.version = p.version;
-  fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
 }
+require('./apply.cjs')(plan);
 console.log(nx('run-many', '--target=build', '--all'));
 for (const p of plan.packages) {
   const dist = path.resolve('dist/packages', p.project);

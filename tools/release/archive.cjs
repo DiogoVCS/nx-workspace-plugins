@@ -10,15 +10,18 @@ function integrity(file) {
 }
 function manifest(dir) {
   const file = path.join(dir, 'plan.json');
-  if (process.env.PLAN_HASH)
-    assert.equal(integrity(file), process.env.PLAN_HASH);
+  assert.ok(process.env.PLAN_HASH);
+  assert.equal(integrity(file), process.env.PLAN_HASH);
   const data = JSON.parse(fs.readFileSync(file));
   if (process.env.GITHUB_SHA) assert.equal(data.sha, process.env.GITHUB_SHA);
   return data;
 }
 function installArchive(project, destination, pack) {
   const dir = process.env.CANDIDATE_DIR;
-  if (!dir) return pack();
+  if (!dir) {
+    assert.ok(!process.env.PLAN_HASH, 'Candidate directory required');
+    return pack();
+  }
   const item = manifest(dir).packages.find((p) => p.project === project);
   const filename = project + '.tgz';
   const target = path.join(destination, filename);
