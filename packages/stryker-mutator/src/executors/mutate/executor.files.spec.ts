@@ -2,8 +2,11 @@ import { ExecutorContext } from '@nrwl/devkit';
 import { execSync } from 'child_process';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
+  symlinkSync,
   rmSync,
   writeFileSync,
 } from 'fs';
@@ -38,6 +41,25 @@ describe('Mutate Executor Jest config files', () => {
   });
 
   afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('uses the same physical workspace for the runner and config through an alias', async () => {
+    const workspace = join(root, 'physical workspace');
+    const alias = join(root, 'RUNNER~1');
+    mkdirSync(workspace);
+    symlinkSync(workspace, alias, 'junction');
+    const config = 'stryker.config.cjs';
+    writeFileSync(join(workspace, config), 'module.exports = {};');
+
+    await executor({ strykerConfig: config, incremental: false, mutate: '' }, {
+      root: alias,
+    } as ExecutorContext);
+
+    const canonical = realpathSync.native(workspace);
+    expect(execSync).toHaveBeenCalledWith(
+      `npx stryker run "${join(canonical, config)}"`,
+      expect.objectContaining({ cwd: canonical })
+    );
+  });
 
   it.each([true, false])(
     'preserves existing JavaScript with TypeScript present = %s',
