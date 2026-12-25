@@ -3,6 +3,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const cleanup = require('./cleanup.cjs');
 
 module.exports = (plugin, check) =>
   test(plugin + ' installed tarball', async (t) => {
@@ -10,9 +11,7 @@ module.exports = (plugin, check) =>
       path.join(require('node:os').tmpdir(), 'nx consumer ')
     );
     const file = (name) => path.join(root, name);
-    t.after(() =>
-      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 })
-    );
+    t.after(() => cleanup(root));
     const write = (name, value) => {
       fs.mkdirSync(path.dirname(file(name)), { recursive: true });
       fs.writeFileSync(
