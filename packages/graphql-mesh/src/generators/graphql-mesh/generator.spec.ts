@@ -317,9 +317,12 @@ describe('graphql-mesh generator', () => {
 
       const [, dependencies, devDependencies] =
         mockedAddDependenciesToPackageJson.mock.calls[0];
-      expect(Object.keys(dependencies)).toEqual(
-        expect.arrayContaining(['@graphql-mesh/cli', 'graphql'])
-      );
+      expect(dependencies).toMatchObject({
+        '@graphql-mesh/cli': '0.82.24',
+        graphql: '16.15.0',
+      });
+      expect(devDependencies['@graphql-mesh/cross-helpers']).toBe('0.3.3');
+      expect(devDependencies['@graphql-mesh/plugin-mock']).toBe('0.1.14');
       expect(Object.keys(devDependencies)).toEqual(
         expect.arrayContaining(['ts-node-dev', 'module-alias', 'yamlinc'])
       );

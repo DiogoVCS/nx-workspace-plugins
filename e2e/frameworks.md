@@ -1,7 +1,7 @@
 # Nx consumer coverage
 
 Baseline for this branch: Nx and @nrwl plugins 15.0.4, Node 18.20.8,
-npm 10.8.2, StrykerJS 6.3.0, Jest 28.1.1 and Mesh CLI 0.82.7.
+npm 10.8.2, StrykerJS 6.3.0, Jest 28.1.1 and Mesh CLI 0.82.24.
 Passed means an installed-consumer test on Linux. The
 [Nx technology catalog](https://nx.dev/docs/technologies) is an inventory
 for planning. Plugin availability and names vary by Nx release.

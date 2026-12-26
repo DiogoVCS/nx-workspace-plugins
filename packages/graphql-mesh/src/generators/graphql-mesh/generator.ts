@@ -65,16 +65,16 @@ function addFiles(tree: Tree, options: NormalizedSchema, dir: string) {
 
 function addMissingDependencies(tree: Tree, options: NormalizedSchema) {
   const dependencies: Record<string, string> = {
-    '@graphql-mesh/cli': '0.82.7',
+    '@graphql-mesh/cli': '0.82.24',
     '@graphql-mesh/json-schema': '0.37.5',
     '@graphql-mesh/transform-mock': '0.15.6',
     '@graphql-mesh/transform-naming-convention': '0.13.5',
-    graphql: '16.6.0',
+    graphql: '16.15.0',
   };
 
   let devDependencies: Record<string, string> = {
-    '@graphql-mesh/cross-helpers': '0.1.0',
-    '@graphql-mesh/plugin-mock': '^0.1.4',
+    '@graphql-mesh/cross-helpers': '0.3.3',
+    '@graphql-mesh/plugin-mock': '0.1.14',
     'ts-node-dev': '^2.0.0',
     'module-alias': '^2.2.2',
   };
