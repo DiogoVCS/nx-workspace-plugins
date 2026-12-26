@@ -1,0 +1,9 @@
+{
+  "generators": {
+    "stryker-mutator": {
+      "factory": "./generator.cjs",
+      "schema": "./generate.json",
+      "description": "React experiment"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "names": {
+      "type": "string",
+      "$default": { "$source": "argv", "index": 0 }
+    },
+    "preset": { "type": "string", "enum": ["react"] }
+  },
+  "required": ["names", "preset"]
+}
