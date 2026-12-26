@@ -1,0 +1,18 @@
+{
+  "name": "@diogovcs/stryker-mutator",
+  "version": "0.0.0-spike.0",
+  "private": true,
+  "generators": "./generators.json",
+  "executors": "./executors.json",
+  "dependencies": {
+    "@nx/devkit": "23.3.3"
+  },
+  "peerDependencies": {
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/jest-runner": "10.2.0"
+  },
+  "files": [
+    "*.cjs",
+    "*.json"
+  ]
+}

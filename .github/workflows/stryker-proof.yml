@@ -1,0 +1,87 @@
+name: Stryker feasibility
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'spikes/stryker/**'
+      - '.github/workflows/stryker-proof.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stryker-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NX_DAEMON: 'false'
+  NX_NO_CLOUD: 'true'
+  NPM_CONFIG_AUDIT: 'false'
+  NPM_CONFIG_FUND: 'false'
+
+defaults:
+  run:
+    working-directory: spikes/stryker
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: npm ci --prefix proof/tools --ignore-scripts --strict-peer-deps
+      - run: node --test proof/guard.test.cjs
+      - run: node proof/archive.cjs plugin.tgz
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: stryker-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: spikes/stryker/plugin.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  consumer:
+    needs: pack
+    name: Nx ${{ matrix.lane.nx }} / ${{ matrix.lane.manager }} / Node ${{ matrix.node }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        lane:
+          - { nx: 22, manager: npm }
+          - { nx: 23, manager: npm }
+          - { nx: 24, manager: npm }
+          - { nx: 24, manager: pnpm }
+          - { nx: 24, manager: yarn }
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['24.22.3']
+        include:
+          - { lane: { nx: 24, manager: npm }, os: ubuntu-latest, node: '22.18.0' }
+          - { lane: { nx: 24, manager: npm }, os: ubuntu-latest, node: '26.15.1' }
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.pack.outputs.id }}
+          merge-multiple: true
+          path: spikes/stryker
+      - run: npm ci --prefix proof/tools --ignore-scripts --strict-peer-deps
+      - run: node proof/run.cjs ${{ matrix.lane.nx }} ${{ matrix.lane.manager }} plugin.tgz

@@ -1,0 +1,9 @@
+{
+  "executors": {
+    "mutate": {
+      "implementation": "./executor.cjs",
+      "schema": "./mutate.json",
+      "description": "Local Stryker experiment"
+    }
+  }
+}

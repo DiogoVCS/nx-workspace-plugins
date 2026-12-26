@@ -1,0 +1,9 @@
+{
+  "name": "proof-tools",
+  "private": true,
+  "dependencies": {
+    "npm": "11.19.1",
+    "pnpm": "10.28.0",
+    "@yarnpkg/cli-dist": "4.19.0"
+  }
+}

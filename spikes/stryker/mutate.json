@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "outputCapture": "direct-nodejs",
+  "$schema": "http://json-schema.org/schema",
+  "cli": "nx",
+  "title": "Mutate executor",
+  "description": "",
+  "type": "object",
+  "properties": {
+    "strykerConfig": {
+      "description": "Path to the Stryker config file, relative to the workspace root. If not set, Stryker looks for its default config file.",
+      "type": "string"
+    },
+    "mutate": {
+      "alias": "m",
+      "description": "File to mutate (example: src/app.js OR src/app.js:5-7).",
+      "type": "string"
+    },
+    "incremental": {
+      "description": "StrykerJS will track the changes you make to your code and tests and only runs mutation testing on the changed code.",
+      "type": "boolean"
+    }
+  },
+  "required": []
+}

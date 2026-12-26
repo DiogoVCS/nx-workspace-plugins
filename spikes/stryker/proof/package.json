@@ -1,0 +1,7 @@
+{
+  "name": "stryker-spike-proof",
+  "private": true,
+  "scripts": {
+    "proof": "node run.cjs"
+  }
+}
