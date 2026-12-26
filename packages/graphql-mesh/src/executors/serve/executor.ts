@@ -1,3 +1,4 @@
+import { resolve } from 'path';
 import { ServeExecutorSchema } from './schema';
 import { execSync } from 'child_process';
 import { getPackageManagerCommand } from '@nrwl/devkit';
@@ -21,7 +22,14 @@ export default async function runExecutor(options: ServeExecutorSchema) {
   );
 
   try {
-    execSync(serveCommand, { stdio: [0, 1, 2] });
+    execSync(serveCommand, {
+      stdio: [0, 1, 2],
+      env: {
+        ...process.env,
+        // Build merges split YAML or copies single YAML into this directory.
+        NX_GRAPHQL_MESH_CONFIG_DIR: resolve(`dist/${options.meshYmlPath}`),
+      },
+    });
   } catch (e) {
     return {
       success: false,

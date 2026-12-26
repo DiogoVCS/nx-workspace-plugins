@@ -143,6 +143,23 @@ describe('graphql-mesh generator', () => {
       'tests/artifacts.test.ts',
     ];
 
+    it.each([false, true])(
+      'serves the built configuration and reports startup failures (singleMeshFile: %s)',
+      async (singleMeshFile) => {
+        await generator(tree, {
+          name: 'api',
+          directory: 'team',
+          singleMeshFile,
+        });
+        const { targets } = readProjectConfiguration(tree, 'team-api');
+        const main = tree.read(targets.serve.options.mainPath, 'utf-8');
+        expect(main).toContain('dist/' + targets.build.options.meshYmlPath);
+        expect(main).toContain('process.env.NX_GRAPHQL_MESH_CONFIG_DIR');
+        expect(main).toContain('dir: baseDir');
+        expect(main).toContain('process.exitCode = 1');
+      }
+    );
+
     it('creates the app files', async () => {
       await generator(tree, { name: 'my-mesh' });
 

@@ -1,3 +1,4 @@
+import { resolve } from 'path';
 import { execSync } from 'child_process';
 import { getPackageManagerCommand } from '@nrwl/devkit';
 import { PackageManagerCommands } from 'nx/src/utils/package-manager';
@@ -54,7 +55,25 @@ describe('Serve Executor', () => {
     );
     expect(mockedExecSync).toHaveBeenCalledWith(expect.any(String), {
       stdio: [0, 1, 2],
+      env: expect.objectContaining({
+        NX_GRAPHQL_MESH_CONFIG_DIR: resolve('dist/apps/my-mesh/config'),
+      }),
     });
+  });
+
+  it('passes the configured build directory only to the child process', async () => {
+    await executor({
+      ...options,
+      mainPath: 'custom entry.ts',
+      meshYmlPath: 'my apps/custom config',
+    });
+    expect(executedCommand()).toContain('"custom entry.ts"');
+    expect(mockedExecSync.mock.calls[0][1].env.NX_GRAPHQL_MESH_CONFIG_DIR).toBe(
+      resolve('dist/my apps/custom config')
+    );
+    expect(process.env.NX_GRAPHQL_MESH_CONFIG_DIR).toBe(
+      envBefore.NX_GRAPHQL_MESH_CONFIG_DIR
+    );
   });
 
   it('quotes paths so folders with spaces work', async () => {

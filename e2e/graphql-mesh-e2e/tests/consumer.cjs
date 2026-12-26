@@ -67,7 +67,7 @@ require('../../workspace.cjs')('graphql-mesh', async (ctx) => {
   });
   await require('node:events').once(source, 'listening');
   write('source.env', 'LOCAL_API=http://127.0.0.1:' + source.address().port);
-  write(yaml, {
+  const config = {
     sources: [
       {
         name: 'Local',
@@ -87,11 +87,53 @@ require('../../workspace.cjs')('graphql-mesh', async (ctx) => {
         },
       },
     ],
-  });
+  };
+  write(yaml, config);
+  const tsconfig = ctx.json('tsconfig.base.json');
+  tsconfig.compilerOptions.baseUrl = '.';
+  write('tsconfig.base.json', tsconfig);
+  const query = require('./server.cjs');
+  // All generator dependencies are in the fixture so Nx skips its install task.
+  const lock = read('package-lock.json');
+  for (const single of [false, true]) {
+    const name = single ? 'single' : 'split';
+    const root = 'apps/' + name;
+    nx(
+      'generate',
+      generator,
+      name,
+      '--interactive=false',
+      '--singleMeshFile=' + single
+    );
+    assert.ok(
+      read('package-lock.json') === lock,
+      'generator changed locked dependencies'
+    );
+    const project = ctx.json(root + '/project.json');
+    for (const target of ['build', 'serve'])
+      project.targets[target].options.envFile = file('source.env');
+    write(root + '/project.json', project);
+    write(root + '/src/data.json', read(dir + '/src/data.json'));
+    const path = root + '/config/';
+    if (single) write(path + '.meshrc.yml', config);
+    else {
+      write(
+        path + '.meshrc.yml',
+        'sources:\n  - name: Local\n    $include: ./apis/local.yml\n'
+      );
+      write(
+        path + 'apis/local.yml',
+        '  handler: ' + JSON.stringify(config.sources[0].handler) + '\n'
+      );
+    }
+    await query(ctx, name + ':serve');
+    assert.match(read('dist/' + path + '.mesh/schema.graphql'), /hello/);
+  }
+  await query(ctx, 'split:serve', true);
   nx('build', 'api');
   assert.match(read('dist/' + meshYmlPath + '/.mesh/schema.graphql'), /hello/);
   assert.match(read(dir + '/.compiled/.mesh/index.ts'), /getBuiltMesh/);
-  const response = await require('./server.cjs')(ctx);
+  const response = await query(ctx);
   write('libs/ui/src/lib/response.json', response);
   write(
     'libs/ui/src/lib/gateway.spec.tsx',
