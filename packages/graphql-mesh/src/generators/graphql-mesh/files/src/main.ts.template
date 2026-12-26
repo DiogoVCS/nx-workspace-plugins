@@ -9,7 +9,7 @@ async function main() {
 
   const serveMeshOptions = {
     baseDir,
-    argsPort: 4000,
+    argsPort: Number(process.env.PORT) || 4000,
     getBuiltMesh: () => meshInstance$,
     logger: meshConfig.logger.child('Server'),
     rawServeConfig: meshConfig.config.serve,

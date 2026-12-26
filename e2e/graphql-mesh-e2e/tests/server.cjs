@@ -3,14 +3,20 @@ const { once } = require('node:events');
 const { setTimeout: delay } = require('node:timers/promises');
 const assert = require('node:assert/strict');
 
-module.exports = async function query({ root, env, cli }) {
+module.exports = async function query(
+  { root, env, cli },
+  target = 'api:start',
+  missing = false
+) {
   const socket = require('node:net').createServer().listen(0, '127.0.0.1');
   await once(socket, 'listening');
   const port = socket.address().port;
   socket.close();
   await once(socket, 'close');
   const windows = process.platform === 'win32';
-  const child = spawn(process.execPath, [cli, 'run', 'api:start'], {
+  const args = [cli, 'run', target];
+  if (missing) args.push('--meshYmlPath=missing config');
+  const child = spawn(process.execPath, args, {
     cwd: root,
     env: { ...env, PORT: String(port) },
     detached: !windows,
@@ -20,8 +26,15 @@ module.exports = async function query({ root, env, cli }) {
     stream.on('data', (chunk) => (log += chunk));
   const closed = once(child, 'close');
   try {
-    for (let i = 0; i < 120 && child.exitCode === null; i++) {
+    // A slow build must never leave a watch process running indefinitely.
+    const deadline = Date.now() + 120000;
+    while (
+      Date.now() < deadline &&
+      child.exitCode === null &&
+      child.signalCode === null
+    ) {
       await delay(250);
+      if (missing || !log.includes(':' + port)) continue;
       const res = await fetch('http://127.0.0.1:' + port + '/graphql', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -35,7 +48,12 @@ module.exports = async function query({ root, env, cli }) {
       assert.deepEqual(data, { data: { hello: { message: '/hello' } } });
       return data;
     }
-    assert.fail(log);
+    if (missing) {
+      assert.equal(child.exitCode, 1, log);
+      assert.match(log, /No mesh config file found.*missing config/i);
+      return;
+    }
+    assert.fail(target + ' failed to answer on port ' + port + '\n' + log);
   } finally {
     // Wait for inherited stdio to close as well as the Nx process.
     if (child.exitCode === null && child.signalCode === null) {
@@ -65,5 +83,10 @@ module.exports = async function query({ root, env, cli }) {
     } finally {
       timer.abort();
     }
+    // A closed Nx parent alone doesn't prove the gateway released its listener.
+    socket.listen(port, '127.0.0.1');
+    await once(socket, 'listening');
+    socket.close();
+    await once(socket, 'close');
   }
 };

@@ -36,17 +36,19 @@ Babel preset version. This fixture uses npm install and may access the registry.
 | Real Jest runner with TS-only and JS-only Jest configs | Passed |
 | Both Jest configs preserved byte-for-byte during and after success and threshold failure | Passed |
 | File override, incremental output, killed and surviving mutants, threshold failure, cleanup after both outcomes, missing config | Passed |
-| Mesh generator default and single-file mode with directory and tags | Dry run only |
+| Mesh directory and tags preview | Dry run only |
+| Packed Mesh generator, split and single YAML build and serve, local GraphQL queries, missing config failure and port cleanup | Passed |
 | Single-file Mesh build with local JSON Schema, TypeScript artifacts, compiled copy, invalid YAML | Passed |
 | Mesh build with absolute env file, start and GraphQL query against a loopback HTTP source | Passed |
 | Installed Mesh migration manifest and factory, custom file preservation and repeat run | Passed |
 | Windows and macOS | CI jobs configured, pending verification |
 | Package-based workspaces, Yarn, pnpm, Angular and NestJS applications | Untested |
-| Mesh split YAML execution, JS-only builds, serve, relative env files and full generator installation | Untested |
+| Mesh JS-only builds, relative env files and dependency installation from scratch | Untested |
 
 The Stryker test checks generated paths before substituting a small mutation
-configuration that controls concurrency, reporting and coverage. The Mesh
-build uses a fixture project independently of the generator preview.
+configuration that controls concurrency, reporting and coverage. Mesh serve uses the generated entrypoints and targets, replacing the
+example sources with a loopback fixture. The start test retains its separate
+fixture project. All generator dependencies are preinstalled from the lockfile.
 
 ## Follow-up gates
 

@@ -121,7 +121,8 @@ the `.compiled` folder.
 Use `nx serve <app>` during development and `nx run <app>:start` in production.
 The generated serve target builds first. For both split and single YAML, build
 writes the resolved configuration under `dist/<meshYmlPath>`. Keep the build
-and serve values of `meshYmlPath` in sync.
+and serve values of `meshYmlPath` in sync. The generated server uses `PORT`
+when set and defaults to 4000.
 
 Upgrading the plugin leaves existing entrypoints untouched. If an earlier
 generated `src/main.ts` searches for configuration under `src`, use
