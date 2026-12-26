@@ -53,37 +53,93 @@ async function gates() {
   }
   throw Error('Timed out waiting for Main and CodeQL');
 }
+function checkTag(p, version) {
+  assert.ok(
+    version === p.previous || version === p.version,
+    'Registry baseline drift'
+  );
+}
+function checkBytes(p, entry) {
+  assert.ok(entry?.dist?.integrity === p.integrity, 'Published bytes differ');
+}
 function registryState(p, metadata) {
-  const latest = metadata['dist-tags'].latest;
-  const existing = metadata.versions[p.version];
-  if (existing) {
-    assert.equal(
-      existing.dist.integrity,
-      p.integrity,
-      'Published bytes differ'
-    );
-    assert.equal(latest, p.version, 'Unexpected latest tag');
-    return 'published';
-  }
-  assert.equal(latest, p.previous, 'Registry baseline drift');
-  assert.ok(metadata.versions[latest]);
+  const tag = metadata['dist-tags'].latest;
+  const listed = metadata.versions[p.version];
+  checkTag(p, tag);
+  if (listed) checkBytes(p, listed);
+  // Don't let a lagging latest tag hide an unrelated newer stable release.
   for (const v of Object.keys(metadata.versions)) {
-    if (!/^\d+\.\d+\.\d+$/.test(v)) continue;
+    if (v === p.version || !/^\d+\.\d+\.\d+$/.test(v)) continue;
     const parts = v.split('.').map(Number);
     const base = p.previous.split('.').map(Number);
     const index = parts.findIndex((n, i) => n !== base[i]);
     if (index >= 0)
       assert.ok(parts[index] < base[index], 'Newer stable version exists');
   }
+  if (listed && tag === p.version) return 'published';
+  if (listed || tag === p.version) return 'propagating';
+  assert.ok(metadata.versions[p.previous], 'Missing registry baseline');
   return 'pending';
 }
-async function state(p) {
-  const res = await fetch(
-    'https://registry.npmjs.org/@diogovcs%2f' + p.project,
-    { cache: 'no-store', signal: AbortSignal.timeout(30000) }
+
+async function state(p, request = fetch) {
+  const url = 'https://registry.npmjs.org/@diogovcs%2f' + p.project;
+  async function read(suffix) {
+    const res = await request(url + suffix, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    }).catch(() => {
+      throw Error('Registry request failed');
+    });
+    if (res.status === 404 && suffix === '/' + p.version) return null;
+    assert.ok(res.ok, 'Registry HTTP ' + res.status);
+    const data = await res.json().catch(() => {
+      throw Error('Invalid registry response');
+    });
+    assert.ok(
+      data?.name === '@diogovcs/' + p.project,
+      'Unexpected registry package'
+    );
+    return data;
+  }
+  const [metadata, exact, latest] = await Promise.all([
+    read(''),
+    read('/' + p.version),
+    read('/latest'),
+  ]);
+  assert.ok(
+    !exact || exact.version === p.version,
+    'Unexpected registry version'
   );
-  assert.ok(res.ok, 'Registry HTTP ' + res.status);
-  return registryState(p, await res.json());
+  if (exact) checkBytes(p, exact);
+  checkTag(p, latest.version);
+  if (latest.version === p.version) checkBytes(p, latest);
+  const listing = registryState(p, metadata);
+  if (listing === 'published' && exact && latest.version === p.version)
+    return 'published';
+  if (listing === 'pending' && !exact && latest.version === p.previous)
+    return 'pending';
+  return 'propagating';
+}
+
+// The package document can be cached for 300 seconds. Only repeat reads.
+// Once any endpoint sees the version, never return to the publish path.
+async function visibility(p, ops, preflight) {
+  const { now = Date.now, sleep = delay } = ops;
+  const deadline = now() + 7 * 60 * 1000;
+  let interval = 5000;
+  let mayPublish = preflight;
+  for (;;) {
+    const status = await ops.state(p);
+    if (status === 'published') return status;
+    if (status !== 'pending') mayPublish = false;
+    const remaining = deadline - now();
+    if (mayPublish && (!ops.retry || remaining <= 0)) return 'pending';
+    if (remaining <= 0)
+      throw Error('Timed out verifying npm version, integrity and latest tag');
+    await sleep(Math.min(interval, remaining));
+    interval = Math.min(interval * 2, 30000);
+  }
 }
 function release(p, request = api, sha = env.GITHUB_SHA) {
   const tag = p.project + '-' + p.version;
@@ -134,8 +190,9 @@ async function main(mode) {
       return file;
     },
     state,
+    retry: Number(env.GITHUB_RUN_ATTEMPT) > 1,
     current,
-    publish,
+    publish: (p, file) => require('./npm.cjs')(file),
     ancestor,
     release,
   });
@@ -148,19 +205,13 @@ function ancestor(request = api, sha = env.GITHUB_SHA) {
     'Tested commit is outside main history'
   );
 }
-async function publish(p, file) {
-  require('./npm.cjs')(file);
-  for (let i = 0; i < 12 && (await state(p)) !== 'published'; i++)
-    await delay(5000);
-  assert.equal(await state(p), 'published');
-}
 async function processPackages(mode, list, ops) {
   const failures = [];
   for (const p of list) {
     if (!p.bump) continue;
     try {
       const file = ops.verify(p);
-      const status = await ops.state(p);
+      const status = await visibility(p, ops, mode === 'npm');
       if (mode === 'github') {
         assert.equal(status, 'published', 'No verified npm publication');
         ops.ancestor();
@@ -168,6 +219,7 @@ async function processPackages(mode, list, ops) {
       } else if (status === 'pending') {
         ops.current();
         await ops.publish(p, file);
+        await visibility(p, ops, false);
       }
     } catch (error) {
       if (mode !== 'github') throw error;
@@ -179,7 +231,14 @@ async function processPackages(mode, list, ops) {
   if (failures.length)
     throw new AggregateError(failures, 'Incomplete GitHub releases');
 }
-module.exports = { green, registryState, release, ancestor, processPackages };
+module.exports = {
+  green,
+  registryState,
+  state,
+  release,
+  ancestor,
+  processPackages,
+};
 if (require.main === module)
   main(process.argv[2]).catch((e) => {
     console.error(e);

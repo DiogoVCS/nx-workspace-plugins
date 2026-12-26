@@ -4,7 +4,12 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const plan = require('./plan.cjs');
-const { green, registryState } = require('./publish.cjs');
+const {
+  green,
+  registryState,
+  state,
+  processPackages,
+} = require('./publish.cjs');
 const { integrity, installArchive } = require('./archive.cjs');
 function fixture(t) {
   const cwd = fs.mkdtempSync(
@@ -162,7 +167,7 @@ test('retry after npm success repairs a missing GitHub release without duplicati
 });
 
 test('main advances after the first npm publish, only the verified ancestor is finalized', async () => {
-  const { processPackages, ancestor } = require('./publish.cjs');
+  const { ancestor } = require('./publish.cjs');
   const list = [
     { project: 'mesh', bump: 'patch' },
     { project: 'stryker', bump: 'minor' },
@@ -171,6 +176,7 @@ test('main advances after the first npm publish, only the verified ancestor is f
   const published = [],
     released = new Set();
   const ops = {
+    ...clock(),
     verify: (p) => p.project,
     state: async (p) =>
       published.includes(p.project) ? 'published' : 'pending',
@@ -195,7 +201,6 @@ test('main advances after the first npm publish, only the verified ancestor is f
   );
 });
 test('partial npm failure, mismatched bytes and independent retry', async () => {
-  const { processPackages } = require('./publish.cjs');
   const list = [
     { project: 'mesh', bump: 'patch' },
     { project: 'stryker', bump: 'minor' },
@@ -203,6 +208,7 @@ test('partial npm failure, mismatched bytes and independent retry', async () => 
   const published = [],
     released = [];
   const ops = {
+    ...clock(),
     verify: (p) => p.project,
     state: async (p) =>
       published.includes(p.project) ? 'published' : 'pending',
@@ -313,4 +319,147 @@ test('npm diagnostics expose only fixed failure categories and allowed statuses'
     },
     inputs
   );
+});
+
+function clock() {
+  let time = 0;
+  return {
+    now: () => time,
+    sleep(ms) {
+      assert.ok(ms > 0 && ms <= 30000);
+      time += ms;
+    },
+  };
+}
+
+const candidate = {
+  project: 'graphql-mesh',
+  previous: '1.1.1',
+  version: '1.1.2',
+  bump: 'patch',
+  integrity: 'expected',
+};
+function registry({
+  exact = false,
+  listed = false,
+  latest = false,
+  integrity = 'expected',
+  status,
+} = {}) {
+  const p = candidate;
+  const name = '@diogovcs/' + p.project;
+  const previous = { name, version: p.previous };
+  const entry = { name, version: p.version, dist: { integrity } };
+  const versions = { [p.previous]: previous };
+  if (listed) versions[p.version] = entry;
+  const metadata = {
+    name,
+    versions,
+    'dist-tags': { latest: latest ? p.version : p.previous },
+  };
+  return state(p, async (url, options) => {
+    assert.equal(options.cache, 'no-store');
+    const suffix = url.split('/').pop();
+    if (status) return { ok: false, status };
+    if (suffix === p.version && !exact) return { ok: false, status: 404 };
+    const data =
+      suffix === p.version
+        ? entry
+        : suffix === 'latest'
+        ? latest
+          ? entry
+          : previous
+        : metadata;
+    return { ok: true, json: async () => data };
+  });
+}
+const visible = { exact: true, listed: true, latest: true };
+function simulation() {
+  return {
+    ...clock(),
+    verify: () => 'tested.tgz',
+    current: () => {},
+    ancestor: () => {},
+    publications: 0,
+    releases: 0,
+    publish() {
+      this.publications++;
+    },
+    release() {
+      this.releases++;
+    },
+  };
+}
+test('one publish survives delayed version visibility and five minutes of stale metadata', async () => {
+  const ops = simulation();
+  ops.state = () =>
+    registry({
+      exact: ops.now() >= 90000,
+      listed: ops.now() >= 310000,
+      latest: ops.now() >= 340000,
+    });
+  await processPackages('npm', [candidate], ops);
+  assert.equal(ops.publications, 1);
+  assert.ok(ops.now() >= 340000 && ops.now() <= 420000);
+});
+test('existing bytes or partial metadata never trigger a second publication', async () => {
+  for (const partial of [
+    { exact: true },
+    { listed: true },
+    { latest: true },
+    { exact: true, listed: true },
+    {},
+  ]) {
+    const ops = simulation();
+    ops.retry = true;
+    ops.state = () => registry(ops.now() >= 110000 ? visible : partial);
+    await processPackages('npm', [candidate], ops);
+    assert.equal(ops.publications, 0);
+    assert.ok(ops.now() >= 110000);
+  }
+});
+test('finalization waits independently for the expected latest tag', async () => {
+  const ops = simulation();
+  ops.state = () =>
+    registry(ops.now() >= 95000 ? visible : { exact: true, listed: true });
+  await processPackages('github', [candidate], ops);
+  assert.equal(ops.releases, 1);
+  assert.equal(ops.publications, 0);
+});
+test('visibility timeout fails closed even if the exact version disappears', async () => {
+  for (const retry of [false, true]) {
+    const ops = simulation();
+    ops.retry = retry;
+    ops.state = () => registry({ exact: retry && ops.now() === 0 });
+    await assert.rejects(processPackages('npm', [candidate], ops), /Timed out/);
+    assert.equal(ops.publications, retry ? 0 : 1);
+    assert.equal(ops.now(), 420000);
+  }
+});
+test('authorization and integrity failures stop immediately', async () => {
+  for (const response of [
+    { status: 401 },
+    { status: 403 },
+    { exact: true, integrity: 'wrong' },
+    { listed: true, integrity: 'wrong' },
+    { latest: true, integrity: 'wrong' },
+  ]) {
+    const ops = simulation();
+    ops.state = () => registry(response);
+    await assert.rejects(
+      processPackages('npm', [candidate], ops),
+      /Registry HTTP|Published bytes differ/
+    );
+    assert.equal(ops.now(), 0);
+    assert.equal(ops.publications, 0);
+  }
+});
+
+test('a retry waits for consistent absence before publishing once', async () => {
+  const ops = simulation();
+  ops.retry = true;
+  ops.state = () => registry(ops.publications ? visible : {});
+  await processPackages('npm', [candidate], ops);
+  assert.equal(ops.now(), 420000);
+  assert.equal(ops.publications, 1);
 });
