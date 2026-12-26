@@ -118,15 +118,30 @@ the `.compiled` folder.
 
 ## Serve
 
-The serve is intended to be used only in development as it creates a development server to listen for code changes. For
-Production use the start executor. Here it is an example a serve executor configuration:
+Use `nx serve <app>` during development and `nx run <app>:start` in production.
+The generated serve target builds first. For both split and single YAML, build
+writes the resolved configuration under `dist/<meshYmlPath>`. Keep the build
+and serve values of `meshYmlPath` in sync.
+
+Upgrading the plugin leaves existing entrypoints untouched. If an earlier
+generated `src/main.ts` searches for configuration under `src`, use
+`process.env.NX_GRAPHQL_MESH_CONFIG_DIR` (set by the serve executor) for
+both the `dir` passed to `findAndParseConfig` and the `baseDir` passed to
+`serveMesh`. Set `process.exitCode = 1` when catching startup errors so Nx
+reports failure. Preserve any custom startup logic.
+
+Example serve target:
 
 ```json
 {
   "serve": {
     "executor": "@diogovcs/graphql-mesh:serve",
+    "dependsOn": ["build"],
     "options": {
-      "meshYmlPath": "apps/api-gateway/config"
+      "meshYmlPath": "apps/api-gateway/config",
+      "rootPath": "apps/api-gateway",
+      "tsConfigPath": "apps/api-gateway/tsconfig.app.json",
+      "mainPath": "apps/api-gateway/src/main.ts"
     }
   }
 }

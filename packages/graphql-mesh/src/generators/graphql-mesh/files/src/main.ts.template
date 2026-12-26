@@ -3,13 +3,12 @@ import {getMesh} from '@graphql-mesh/runtime';
 import {DEFAULT_CLI_PARAMS, findAndParseConfig, serveMesh} from '@graphql-mesh/cli';
 
 async function main() {
-  const meshConfig = await findAndParseConfig({
-    dir: "<%= projectRoot %>/src"
-  });
+  const baseDir = process.env.NX_GRAPHQL_MESH_CONFIG_DIR || "dist/<%= projectRoot %>/config";
+  const meshConfig = await findAndParseConfig({ dir: baseDir });
   const meshInstance$ = getMesh(meshConfig);
 
   const serveMeshOptions = {
-    baseDir: "./config",
+    baseDir,
     argsPort: 4000,
     getBuiltMesh: () => meshInstance$,
     logger: meshConfig.logger.child('Server'),
@@ -22,4 +21,7 @@ async function main() {
   });
 }
 
-main().catch(err => console.error(err));
+main().catch(err => {
+  console.error(err);
+  process.exitCode = 1;
+});
