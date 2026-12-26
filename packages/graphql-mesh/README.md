@@ -22,6 +22,34 @@ yarn add -D @diogovcs/graphql-mesh
 pnpm add -D @diogovcs/graphql-mesh
 ```
 
+### Updating an existing Mesh v0 gateway
+
+Updating the Nx plugin alone leaves the gateway's installed dependencies in
+place. Review shared workspace pins first. For projects using the previous
+generator defaults, update the following entries in the workspace manifest
+and regenerate the lockfile with your existing package manager.
+
+| Package | Previous | Tested update |
+| --- | --- | --- |
+| @graphql-mesh/cli | 0.82.7 | 0.82.24 |
+| graphql | 16.6.0 | 16.15.0 |
+| @graphql-mesh/cross-helpers (development) | 0.1.0 | 0.3.3 |
+| @graphql-mesh/plugin-mock (development) | ^0.1.4 | 0.1.14 |
+
+The CLI addresses [static file access](https://github.com/advisories/GHSA-j2wh-wrv3-4x4g)
+when `serve.staticFiles` is configured. Disable that option until upgraded.
+GraphQL addresses [uncontrolled resource consumption](https://github.com/advisories/GHSA-9pv7-vfvm-6vr7).
+CLI 0.82.24 and plugin-mock 0.1.14 use the same Mesh utilities 0.43.14
+and cross-helpers 0.3.3. Keep the exact versions. Later utilities in this
+line pin [vulnerable dset](https://github.com/advisories/GHSA-f6v4-cf5j-vf3w)
+and newer mock plugins require different peers.
+
+Check the resolved versions with `npm ls @graphql-mesh/cli graphql @graphql-mesh/cross-helpers @graphql-mesh/plugin-mock`
+or your package manager's equivalent. Run `nx build <app> --skip-nx-cache`,
+review schema changes and test representative queries against a local
+`nx run <app>:start` before redeploying. No migration or regeneration of the
+application is required for this dependency update.
+
 ### Add to Workspace
 
 ```shell
