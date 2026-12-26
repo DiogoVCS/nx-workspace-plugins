@@ -1,23 +1,38 @@
 # Locked modern consumer checks
 
-This supersedes the initial one-off observations in the parent README. The
-private adapter, not the released package, is under test. Its archive includes
-the initial README. Changing packaged files requires updating all locks.
+This private adapter is isolated from the legacy Nx graph by a single
+`spikes/stryker/` entry in .nxignore. Its packed README records the original
+one-off experiment. Use these instructions for the current proof. The
+production Stryker plugin and its published support range are unchanged.
 
-Use Node 24.22.3 and npm 11.19.1 from spikes/stryker. These commands each
-create a workspace with spaces and leave it for inspection only on failure.
+From spikes/stryker on Linux with Node 24.22.3, choose a new destination
+for the archive. The tools lock pins npm 11.19.1, pnpm 10.28.0 and Yarn
+4.19.0. Each run creates a temporary workspace with spaces and removes it
+on success or failure.
 
 ```sh
-npm --prefix proof run proof -- 22 npm
-npm --prefix proof run proof -- 23 npm
-npm --prefix proof run proof -- 24 npm
-MANAGER_CLI=/absolute/path/to/pnpm.cjs npm --prefix proof run proof -- 24 pnpm
-MANAGER_CLI=/absolute/path/to/yarn.js npm --prefix proof run proof -- 24 yarn
+npm ci --prefix proof/tools --ignore-scripts --strict-peer-deps
+node --test proof/guard.test.cjs
+node proof/archive.cjs plugin.tgz
+node proof/run.cjs 22 npm plugin.tgz
+node proof/run.cjs 23 npm plugin.tgz
+node proof/run.cjs 24 npm plugin.tgz
+node proof/run.cjs 24 pnpm plugin.tgz
+node proof/run.cjs 24 yarn plugin.tgz
 ```
 
-Provide a final absolute archive path to use the same packed bytes across
-jobs. Otherwise the test packs locally. All commands verify SHA-512 before
-install. Pin pnpm 10.28.0 (hoisted, strict peers) and Yarn 4.19.0 (node_modules).
+The PR-only workflow packs once on Linux using normalized file modes.
+It uploads one immutable artifact and passes its ID to each consumer.
+Every consumer verifies SHA-512 against the checked-in lock before install.
+Every Node 24 row above runs on Ubuntu, Windows and macOS. Two extra
+Nx 24 npm probes on Ubuntu use Node 22.18.0 (required by locked Babel
+dependencies) and 26.15.1. These are test targets, not support claims.
+There is no server or listening port. Install and Nx invocations have
+15 and 5 minute limits respectively. Timeout handling targets only the
+spawned process group or its Windows task tree. Cleanup retries are bounded.
+
+For a single local Linux run omit the archive argument to pack locally.
+pnpm uses a hoisted layout and strict peers. Yarn uses node_modules.
 The alternate fixture pins Babel 7 for Jest's syntax plugins and declares
 Node types and Devkit explicitly. npm uses strict ci. Never regenerate locks
 during verification. Refresh them in reviewable changes using the identical

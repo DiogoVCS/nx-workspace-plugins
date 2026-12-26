@@ -1,0 +1,2 @@
+# Private consumers run in the separate Stryker feasibility workflow.
+spikes/stryker/
