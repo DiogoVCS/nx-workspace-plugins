@@ -227,3 +227,90 @@ test('partial npm failure, mismatched bytes and independent retry', async () => 
   await assert.rejects(processPackages('github', list, ops), AggregateError);
   assert.deepEqual(released, ['mesh', 'stryker']);
 });
+
+test('npm diagnostics expose only fixed failure categories and allowed statuses', () => {
+  const publishArchive = require('./npm.cjs');
+  const secret = 'eyJprivate.payload.signature';
+  const inputs = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://example.invalid/?secret=' + secret,
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: secret,
+  };
+  const exchange =
+    'https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/@diogovcs%2fgraphql-mesh';
+  for (const [line, expected] of [
+    [
+      'npm http fetch GET https://example.invalid/?secret=' +
+        secret +
+        '&audience=npm%3Aregistry.npmjs.org 401 123ms\n',
+      'GitHub OIDC request HTTP 401',
+    ],
+    ['npm verbose oidc Failure with message:', 'OIDC client failure'],
+    ['npm http fetch POST 403 ' + exchange, 'npm OIDC exchange HTTP 403'],
+    ['npm http fetch POST 999 ' + exchange, 'npm publish failed'],
+    [
+      'npm verbose oidc Failed to fetch id_token from GitHub: invalid response',
+      'GitHub OIDC token request failed',
+    ],
+    [
+      'npm verbose oidc Failed token exchange request with body message:',
+      'npm OIDC exchange failed',
+    ],
+    [
+      'npm verbose oidc Failed because token exchange was missing the token in the response body',
+      'npm OIDC exchange missing token',
+    ],
+    [
+      'npm verbose oidc Successfully retrieved and set token',
+      'npm publish failed after OIDC exchange',
+    ],
+    ['npm error code ENEEDAUTH', 'npm authentication failed at unknown stage'],
+    ['unknown', 'npm publish failed'],
+  ]) {
+    const run = () => ({
+      status: 1,
+      stderr: line + ' ' + secret + '\n::error::' + secret,
+      stdout: secret,
+    });
+    assert.throws(
+      () => publishArchive('candidate.tgz', run, inputs),
+      (error) => {
+        assert.equal(error.message, expected);
+        assert.ok(!error.stack.includes(secret));
+        assert.equal(error.cause, undefined);
+        return true;
+      }
+    );
+  }
+  assert.throws(
+    () => publishArchive('x', () => assert.fail(), {}),
+    /request inputs missing/
+  );
+  for (const run of [
+    () => {
+      throw Error(secret);
+    },
+    () => ({ status: null, error: Error(secret) }),
+  ]) {
+    assert.throws(() => publishArchive('x', run, inputs), {
+      message: 'npm process failed',
+    });
+  }
+  publishArchive(
+    'candidate.tgz',
+    (cmd, args, opts) => {
+      assert.equal(cmd, 'npm');
+      assert.deepEqual(args.slice(0, 2), ['publish', 'candidate.tgz']);
+      for (const flag of [
+        '--ignore-scripts',
+        '--provenance',
+        '--logs-max=0',
+        '--loglevel=verbose',
+        '--registry=https://registry.npmjs.org/',
+      ])
+        assert.ok(args.includes(flag));
+      assert.deepEqual(opts.stdio, ['ignore', 'ignore', 'pipe']);
+      return { status: 0, stderr: secret };
+    },
+    inputs
+  );
+});
