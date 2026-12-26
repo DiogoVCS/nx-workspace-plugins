@@ -149,18 +149,7 @@ function ancestor(request = api, sha = env.GITHUB_SHA) {
   );
 }
 async function publish(p, file) {
-  execFileSync(
-    'npm',
-    [
-      'publish',
-      file,
-      '--access=public',
-      '--provenance',
-      '--ignore-scripts',
-      '--registry=https://registry.npmjs.org/',
-    ],
-    { stdio: 'inherit' }
-  );
+  require('./npm.cjs')(file);
   for (let i = 0; i < 12 && (await state(p)) !== 'published'; i++)
     await delay(5000);
   assert.equal(await state(p), 'published');
