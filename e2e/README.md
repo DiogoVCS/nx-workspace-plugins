@@ -57,3 +57,17 @@ build uses a fixture project independently of the generator preview.
   repeat on the oldest and newest Node versions supported by each selected
   Nx release, first with npm integrated workspaces, then separate package
   manager and layout jobs. No newer combination has been verified.
+
+## Checking a fresh npm installation
+
+After building both packages with `npx nx run-many --target=build --all --skip-nx-cache`,
+run `npm run test:peers`. Each tarball gets a separate temporary workspace with
+only Nx 15.0.4 and TypeScript 4.8.4 requested up front. npm resolves peers
+strictly with install scripts disabled. The check validates the installed tree
+and actual generator dry-run output. Nx 15 needs npm lockfile format 2.
+
+To investigate another toolchain, switch to the appropriate Node/npm after the
+build and supply exact Nx and TypeScript versions, for example
+`npm run test:peers -- 24.2.1 5.9.3`. This currently fails at peer resolution.
+The command uses live registry resolution, so keep the locked executor and
+migration suites as reproducible release gates. See the [compatibility roadmap](modernization.md).

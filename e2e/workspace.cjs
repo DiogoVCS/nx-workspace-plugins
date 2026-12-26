@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const cleanup = require('./cleanup.cjs');
 
-module.exports = (plugin, check) =>
+module.exports = (plugin, check, cleanToolchain) =>
   test(plugin + ' installed tarball', async (t) => {
     const root = fs.mkdtempSync(
       path.join(require('node:os').tmpdir(), 'nx consumer ')
@@ -25,7 +25,7 @@ module.exports = (plugin, check) =>
       ...process.env,
       NX_DAEMON: 'false',
       NX_SKIP_NX_CACHE: 'true',
-      npm_config_legacy_peer_deps: 'true',
+      npm_config_legacy_peer_deps: cleanToolchain ? 'false' : 'true',
       npm_config_audit: 'false',
       npm_config_fund: 'false',
       PATH:
@@ -33,7 +33,6 @@ module.exports = (plugin, check) =>
         path.delimiter +
         process.env.PATH,
     };
-    const cli = file('node_modules/nx/bin/nx.js');
     const npm = process.env.npm_execpath?.replace(/npx-cli\.js$/, 'npm-cli.js');
     assert.ok(npm, 'Run with npx nx e2e');
     function run(args, expectedError) {
@@ -65,9 +64,17 @@ module.exports = (plugin, check) =>
       } else assert.equal(result.status, 0, details);
       return result.stdout;
     }
-    for (const name of ['package.json', 'package-lock.json'])
-      fs.copyFileSync(path.join(__dirname, 'consumer', name), file(name));
-    run([npm, 'ci', '--prefer-offline', '--ignore-scripts']);
+    if (cleanToolchain) {
+      write('package.json', {
+        name: 'consumer',
+        private: true,
+        devDependencies: cleanToolchain,
+      });
+    } else {
+      for (const name of ['package.json', 'package-lock.json'])
+        fs.copyFileSync(path.join(__dirname, 'consumer', name), file(name));
+      run([npm, 'ci', '--prefer-offline', '--ignore-scripts']);
+    }
     const archive = require('../tools/release/archive.cjs').installArchive(
       plugin,
       root,
@@ -82,7 +89,33 @@ module.exports = (plugin, check) =>
           ])
         )[0].filename
     );
-    run([npm, 'install', './' + archive, '--offline']);
+    if (cleanToolchain) {
+      // Nx 15's lock parser needs the dependencies map omitted by lockfile v3.
+      const lock = cleanToolchain.nx.startsWith('15.')
+        ? ['--lockfile-version=2']
+        : [];
+      run([
+        npm,
+        'install',
+        './' + archive,
+        '--prefer-offline',
+        '--ignore-scripts',
+        '--strict-peer-deps',
+        '--legacy-peer-deps=false',
+        ...lock,
+      ]);
+      assert.equal(
+        json('node_modules/nx/package.json').version,
+        cleanToolchain.nx
+      );
+      run([npm, 'ls', 'nx', '@diogovcs/' + plugin, '--all']);
+    } else {
+      run([npm, 'install', './' + archive, '--offline']);
+    }
+    // The published CLI moved from bin/ to dist/bin/ on newer Nx.
+    const cli = file(
+      path.join('node_modules/nx', json('node_modules/nx/package.json').bin.nx)
+    );
     fs.unlinkSync(file(archive));
     env.npm_config_offline = 'true';
     write('nx.json', {
