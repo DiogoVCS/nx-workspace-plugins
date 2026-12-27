@@ -26,3 +26,16 @@ Re-run **failed jobs** on the original run to reuse its artifact ID and SHA-512 
 ## Registry visibility
 
 A successful npm command can precede public visibility. The publisher and GitHub finalizer independently check the package listing, exact version and latest endpoint for up to seven minutes, allowing for npm's five-minute cache lifetime. Only registry reads repeat. A rerun requires consistent absence for the full window before it can publish. Any sign of the candidate blocks publication for that attempt, even if a later response is stale. A mismatch or authorization failure stops verification immediately. After a timeout, check the public version and tested SHA-512 before retrying. If both archives are already published, rerun only the GitHub finalizer.
+
+## Stryker 1.0.0 stability milestone
+
+The first stable release adopts the existing 0.3.0 generator and executor
+API as the compatibility baseline. It requires the same @nrwl/devkit 15.0.4
+peer. Consumers can update their plugin version to 1.0.0 without migrating
+configuration. The private Nx 22–24 and Stryker 10 experiment remains separate.
+
+The planner permits this promotion only from the original 0.3.0 tag with
+unchanged Stryker sources. The normal candidate, registry and CI checks
+still apply. Retry failed jobs on the original run. Once the 1.0.0 tag
+exists, ordinary per-plugin planning resumes. Breaking changes still require
+separate review.
