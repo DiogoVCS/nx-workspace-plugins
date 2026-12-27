@@ -4,29 +4,45 @@ const {
   joinPathFragments,
   writeJson,
 } = require('@nx/devkit');
-module.exports = async (tree, { names, preset }) => {
+module.exports = async (tree, { names, preset, testRunner = 'jest' }) => {
   const project = readProjectConfiguration(tree, names);
   const file = (name) => joinPathFragments(project.root, name);
   const config = file('stryker.config.json');
-  const configs = ['cts', 'ts', 'cjs', 'js']
-    .map((ext) => file('jest.config.' + ext))
-    .filter((f) => tree.exists(f));
-  const jest = configs[0];
+  if (!project.sourceRoot || project.targets?.mutate || tree.exists(config))
+    throw Error('Expected a source root and no existing mutation setup');
   const ext = preset === 'react' ? 'tsx' : 'ts';
-  if (
-    !project.sourceRoot ||
-    configs.length !== 1 ||
-    project.targets?.mutate ||
-    tree.exists(config)
-  )
-    throw Error('Expected fresh project with one Jest config');
+  const vitest = testRunner === 'vitest';
+  if (vitest && preset !== 'node')
+    throw Error('Vitest requires the node preset');
+  const extensions = ['cts', 'ts', 'cjs', 'js'];
+  if (vitest) extensions.push('mts', 'mjs');
+  const configs = extensions
+    .map((suffix) => file(testRunner + '.config.' + suffix))
+    .filter((path) => tree.exists(path));
+  if (configs.length !== 1)
+    throw Error(
+      vitest ? 'Expected one Vitest config' : 'Expected one Jest config'
+    );
+  const configFile = configs[0];
+  const tsconfigFile = file('tsconfig.lib.json');
+  if (vitest && !tree.exists(tsconfigFile))
+    throw Error('Expected tsconfig.lib.json');
+  const runner = vitest
+    ? {
+        vitest: { configFile, related: false },
+        checkers: ['typescript'],
+        tsconfigFile,
+      }
+    : {
+        jest: {
+          projectType: 'custom',
+          configFile,
+          enableFindRelatedTests: false,
+        },
+      };
   writeJson(tree, config, {
-    testRunner: 'jest',
-    jest: {
-      projectType: 'custom',
-      configFile: jest,
-      enableFindRelatedTests: false,
-    },
+    testRunner,
+    ...runner,
     coverageAnalysis: 'perTest',
     mutate: [
       project.sourceRoot + '/**/*.' + ext,

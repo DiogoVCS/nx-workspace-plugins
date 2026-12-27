@@ -51,7 +51,7 @@ try {
       {
         cwd,
         encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'inherit'],
+        stdio: ['ignore', 'pipe', args[0] === 'g' ? 'pipe' : 'inherit'],
         timeout: 330000,
         env: { ...process.env, NX_DAEMON: 'false' },
       }
@@ -62,7 +62,7 @@ try {
       console.log(out);
       return out;
     } catch (e) {
-      console.error(e.stdout);
+      console.error(e.stdout, e.stderr ?? '');
       throw e;
     }
   };
@@ -181,7 +181,7 @@ try {
   console.log('Verified discovery, TSX kill and preservation');
   require('./package-test.cjs')({ nx, json, write, read });
   if (major === '24' && manager === 'npm')
-    require('./vitest.cjs')({ nx, json, write, read });
+    require('./vitest.cjs')({ nx, json, read });
 } finally {
   process.chdir(__dirname);
   fs.rmSync(cwd, { recursive: true, maxRetries: 10, retryDelay: 250 });

@@ -43,8 +43,32 @@ custom config loading. The package-only TypeScript project is a local fixture
 with no project.json. Both use the installed plugin generator. Check a
 real heading kill, a covered survivor, reuse of every mutant and a failing
 100% break threshold. Exclude transient Stryker sandboxes from Nx discovery.
-The Nx 24 npm row also generates an Nx JS library with Vitest, then wires the
-executor explicitly. Require a runtime kill and a separate compile error.
+## Opt-in Vitest trial
+
+Only the Nx 24 npm fixture includes Vitest and the TypeScript checker.
+It still installs the Jest runner required by this prototype. In that
+disposable workspace, after generating the calc library with @nx/js,
+the packed generator supplies the target and config.
+
+```sh
+nx g @diogovcs/stryker-mutator:stryker-mutator calc --preset=node --testRunner=vitest --dry-run
+nx g @diogovcs/stryker-mutator:stryker-mutator calc --preset=node --testRunner=vitest
+nx test calc
+nx run calc:mutate
+```
+
+Jest stays the default. The Vitest path requires one project-local
+`vitest.config.*` and `tsconfig.lib.json`. It enables per-test coverage and
+the TypeScript checker together. The proof rejects ambiguous runner files
+and a missing library tsconfig before writing, checks dry-run preservation,
+and requires a runtime kill and a separate type-invalid mutant. Vite-only
+configs, React with Vitest and Vitest without Jest dependencies remain open.
+
+For an existing 1.0.0 project, keep the original checkout intact. Recreate
+its library in a disposable modern workspace, review the dry run, then
+compare test discovery, mutant attribution and thresholds before porting
+custom settings. The generator refuses existing targets and mutation configs.
+There is no automatic conversion. Discard the trial workspace to roll back.
 
 ## Before a production major
 
@@ -66,7 +90,7 @@ executor explicitly. Require a runtime kill and a separate compile error.
    credentials. Reject stale SHA, mismatched hashes or incomplete jobs.
    Verify npm integrity, provenance and tags before rollout. A prerelease
    channel needs separate approval and tooling before use.
-5. Keep 0.3.0 available. Roll back consumers by restoring their snapshot of
+5. Keep 1.0.0 available. Roll back consumers by restoring their snapshot of
    Node, Nx, package manifest, lock and configurations and reinstalling frozen.
    Stop promotion on regressions and ship a reviewed correction through all
    gates. Do not republish, delete releases or silently move tags.
@@ -78,7 +102,10 @@ npm 11.19.1 passed on Nx 22.7.12, 23.3.3 and 24.2.1. Each React dry
 run found three tests. Each package-only run killed three mutants and
 covered a survivor, reused four of four, then returned 1 at 75% against
 100%. The Nx 24 npm case additionally passed Vite 8.4.6 / Vitest 5.1.2
-and the 10.2.0 checker. This proves an explicit target, not a Vitest preset.
+and the 10.2.0 checker. That initial run supplied the target manually.
+The generated target also passed on Linux with that stack. Stryker reported
+one kill and three errors. The proof specifically verifies a StringLiteral
+compile error and a test-attributed kill.
 
 Node 24 is in all three [Nx ranges](https://nx.dev/docs/technologies/node/introduction).
 [Core](https://registry.npmjs.org/@stryker-mutator/core/10.2.0) and both
