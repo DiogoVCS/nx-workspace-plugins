@@ -989,7 +989,7 @@ packages:
     engines: {node: '>=18'}
 
   '@diogovcs/stryker-mutator@file:plugin.tgz':
-    resolution: {integrity: sha512-32do+CxUGdxZMFaf9adiP/vIykfUmYqSrQwpsw+msrZS0q6LGHcbNodcteK+TXqKRs9OrrDrz7+Zs78iCaZ8xg==, tarball: file:plugin.tgz}
+    resolution: {integrity: sha512-4ntOxH6j3gFUW3PF1XWkdGe9Mm8tz/BEEOFVXMLOxzFzmFmjD8voLP4YH4nURh/xoeQJiJn6yKtX9OWr/WQRoQ==, tarball: file:plugin.tgz}
     version: 0.0.0-spike.0
     peerDependencies:
       '@stryker-mutator/core': 10.2.0

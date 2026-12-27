@@ -2005,13 +2005,13 @@ __metadata:
 
 "@diogovcs/stryker-mutator@file:plugin.tgz::locator=lab%40workspace%3A.":
   version: 0.0.0-spike.0
-  resolution: "@diogovcs/stryker-mutator@file:plugin.tgz#plugin.tgz::hash=df6768&locator=lab%40workspace%3A."
+  resolution: "@diogovcs/stryker-mutator@file:plugin.tgz#plugin.tgz::hash=e27b4e&locator=lab%40workspace%3A."
   dependencies:
     "@nx/devkit": "npm:23.3.3"
   peerDependencies:
     "@stryker-mutator/core": 10.2.0
     "@stryker-mutator/jest-runner": 10.2.0
-  checksum: 10c0/1eddae3cb5f1f9b84b0d686a780f7f1625344afb430ba194d5b4cfd69e5b90ba19c7f36bce58c3ed46bed3dc1c848a9cc68e1e9ab294829f0ab8e51b3db0b716
+  checksum: 10c0/878966e283cd89719b7e2b38b388e5f0cda71b83dd7664f0c9cb5c0e0960649f09cc127295432cbd34c807cff82755faa913c3f8438b496776a56eda5d76b26b
   languageName: node
   linkType: hard
 

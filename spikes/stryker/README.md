@@ -46,7 +46,7 @@ It does not port the production generator's full option set.
 - Opt in per project. Snapshot lock, config and targets. Dry-run the mapping,
   report conflicts and never overwrite user files. Compare old and new reports
   in separate workspaces. Roll back by restoring the snapshot, Node and Nx
-  versions and reinstalling from the original lock with plugin 0.3.0.
+  versions and reinstalling from the original lock with plugin 1.0.0.
 
 ## Security boundary
 

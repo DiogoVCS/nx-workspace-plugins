@@ -5,6 +5,12 @@
       "type": "string",
       "$default": { "$source": "argv", "index": 0 }
     },
+    "testRunner": {
+      "type": "string",
+      "enum": ["jest", "vitest"],
+      "default": "jest",
+      "description": "Vitest opts a TypeScript library into the TypeScript checker."
+    },
     "preset": { "type": "string", "enum": ["react", "node"] }
   },
   "required": ["names", "preset"]
