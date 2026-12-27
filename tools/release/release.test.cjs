@@ -66,6 +66,52 @@ for (const subject of [
     assert.throws(() => plan(cwd), /Breaking/);
   });
 }
+test('Stryker stability promotion requires the original tag', (t) => {
+  const { cwd, git } = fixture(t);
+  git('tag', 'stryker-mutator-0.3.0');
+  assert.throws(() => plan(cwd), /Stryker stability/);
+});
+
+test('promote unchanged 0.3.0 once, then resume conventional bumps', (t) => {
+  const { cwd, git, commit } = fixture(t);
+  // Seed the isolated fixture from the real release in the local checkout.
+  const tag = 'stryker-mutator-0.3.0';
+  git(
+    'fetch',
+    '-q',
+    '--no-tags',
+    path.resolve(__dirname, '../..'),
+    'refs/tags/' + tag
+  );
+  git('checkout', '-q', '--detach', 'FETCH_HEAD');
+  git('tag', tag);
+  git('tag', 'graphql-mesh-1.1.3');
+  commit('docs: stability milestone', 'graphql-mesh/README.md');
+  const first = plan(cwd);
+  assert.deepEqual(
+    first.packages.map((p) => [p.bump, p.version]),
+    [
+      [null, '1.1.3'],
+      ['major', '1.0.0'],
+    ]
+  );
+  assert.match(first.packages[1].notes, /0.3.0/);
+  assert.deepEqual(plan(cwd), first);
+  commit('chore: unexpected change', 'stryker-mutator/src/b.ts');
+  assert.throws(() => plan(cwd), /Stryker stability/);
+  git('checkout', '-q', '--detach', first.sha);
+  git('tag', 'stryker-mutator-1.0.0');
+  commit('docs: unrelated', 'graphql-mesh/README.md');
+  assert.deepEqual(
+    plan(cwd).packages.map((p) => p.bump),
+    [null, null]
+  );
+  commit('fix: normal patch', 'stryker-mutator/src/b.ts');
+  assert.equal(plan(cwd).packages[1].version, '1.0.1');
+  commit('feat!: incompatible', 'stryker-mutator/src/b.ts');
+  assert.throws(() => plan(cwd), /Breaking/);
+});
+
 test('only completed successful upstream pushes at the tested SHA qualify', () => {
   const run = {
     head_repository: { full_name: 'DiogoVCS/nx-workspace-plugins' },

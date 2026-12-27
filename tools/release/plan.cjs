@@ -71,6 +71,21 @@ function plan(cwd = process.cwd()) {
       bump = match[1] === 'feat' ? 'minor' : bump || 'patch';
       notes.push('- ' + subject + ' (' + id.slice(0, 12) + ')');
     }
+    // One reviewed stability milestone. The 1.0.0 tag retires this path.
+    if (baseline === 'stryker-mutator-0.3.0') {
+      if (
+        git('rev-list', '-1', baseline) !==
+          '77ca642338e4ed07a7302888da8b39bd647c4ec9' ||
+        history ||
+        git('diff', '--name-only', baseline, sha, '--', dir)
+      )
+        throw Error('Stryker stability promotion requires unchanged 0.3.0');
+      bump = 'major';
+      notes.push(
+        '- First stable release of the tested 0.3.0 generator and executor API. ' +
+          'The @nrwl/devkit 15.0.4 peer and supported toolchain are unchanged.'
+      );
+    }
     return {
       project,
       previous,
