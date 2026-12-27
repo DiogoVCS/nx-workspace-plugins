@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "version": 2,
+  "outputCapture": "direct-nodejs",
+  "properties": {
+    "action": { "type": "string", "enum": ["compose", "emit", "serve"] }
+  },
+  "required": ["action"]
+}

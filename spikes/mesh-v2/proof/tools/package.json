@@ -1,0 +1,7 @@
+{
+  "name": "mesh-proof-tools",
+  "private": true,
+  "dependencies": {
+    "npm": "11.19.1"
+  }
+}

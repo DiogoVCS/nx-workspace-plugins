@@ -1,0 +1,9 @@
+{
+  "generators": {
+    "gateway": {
+      "factory": "./generator.cjs",
+      "schema": "./gateway.json",
+      "description": "Create a new isolated gateway example"
+    }
+  }
+}

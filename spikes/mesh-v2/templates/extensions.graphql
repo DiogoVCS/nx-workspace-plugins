@@ -1,0 +1,10 @@
+extend schema
+  @link(url: "https://specs.graphql-mesh.dev/core/v0.1", import: ["@resolveTo"])
+extend type Book {
+  author: Author
+    @resolveTo(
+      subgraph: "Authors"
+      coordinate: "Query.author"
+      args: "id: $this.authorId"
+    )
+}

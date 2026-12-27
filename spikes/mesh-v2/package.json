@@ -1,0 +1,21 @@
+{
+  "name": "@lab/mesh-v2",
+  "version": "0.0.0-spike.0",
+  "private": true,
+  "generators": "./generators.json",
+  "executors": "./executors.json",
+  "files": [
+    "*.cjs",
+    "*.json",
+    "templates"
+  ],
+  "peerDependencies": {
+    "@nx/devkit": "24.2.1",
+    "@graphql-hive/gateway": "3.5.0",
+    "@graphql-mesh/compose-cli": "2.0.3",
+    "@omnigraph/openapi": "0.113.3",
+    "@graphql-mesh/transport-http": "2.0.10",
+    "@graphql-mesh/transport-connect": "0.14.3",
+    "graphql": "^16.9.0 || ^17.0.0"
+  }
+}

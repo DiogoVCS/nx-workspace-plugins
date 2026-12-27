@@ -1,0 +1,9 @@
+{
+  "name": "compose-only",
+  "private": true,
+  "dependencies": {
+    "graphql": "17.1.0",
+    "@graphql-mesh/compose-cli": "2.0.3",
+    "@omnigraph/openapi": "0.113.3"
+  }
+}

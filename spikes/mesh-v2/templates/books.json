@@ -1,0 +1,33 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Books", "version": "1" },
+  "paths": {
+    "/book": {
+      "get": {
+        "operationId": "book",
+        "responses": {
+          "200": {
+            "description": "Book",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Book" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Book": {
+        "type": "object",
+        "required": ["title", "authorId"],
+        "properties": {
+          "title": { "type": "string" },
+          "authorId": { "type": "string" }
+        }
+      }
+    }
+  }
+}

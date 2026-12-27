@@ -1,0 +1,9 @@
+{
+  "executors": {
+    "mesh": {
+      "implementation": "./executor.cjs",
+      "schema": "./mesh.json",
+      "description": "Run a local Mesh v2 command"
+    }
+  }
+}
