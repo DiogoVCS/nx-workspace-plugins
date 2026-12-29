@@ -58,9 +58,9 @@ const authors = http.createServer(async (req, res) => {
     });
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(response));
-  } catch (e) {
+  } catch {
     res.writeHead(400);
-    res.end(String(e));
+    res.end('Bad Request');
   }
 });
 let hits = 0;
@@ -195,6 +195,14 @@ async function main() {
   write('nx.json', '{}');
   env.BOOKS_URL = await listen(books);
   env.AUTHORS_URL = await listen(authors);
+  const malformed = await fetch(env.AUTHORS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: 'fixture-marker',
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(malformed.status, 400);
+  assert.equal(await malformed.text(), 'Bad Request');
   if (composeOnly) {
     assert.equal(local('graphql').version, '17.1.0');
     for (const f of ['books.json', 'extensions.graphql', 'mesh.config.ts'])
