@@ -1,2 +1,5 @@
 # Private consumers run in the separate Stryker feasibility workflow.
 spikes/stryker/
+
+# Mesh v2 fixtures have their own locked consumer workflow.
+spikes/mesh-v2/

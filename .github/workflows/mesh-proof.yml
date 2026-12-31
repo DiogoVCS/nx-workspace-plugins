@@ -1,0 +1,85 @@
+name: Mesh v2 feasibility
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'spikes/mesh-v2/**'
+      - '.github/workflows/mesh-proof.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mesh-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NX_DAEMON: 'false'
+  NX_NO_CLOUD: 'true'
+  NPM_CONFIG_AUDIT: 'false'
+  NPM_CONFIG_FUND: 'false'
+
+defaults:
+  run:
+    working-directory: spikes/mesh-v2
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: npm ci --prefix proof/tools --ignore-scripts --strict-peer-deps
+      - run: node --test proof/guard.test.cjs
+      - run: node proof/pack.cjs plugin.tgz
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: mesh-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: spikes/mesh-v2/plugin.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  consumer:
+    needs: pack
+    name: Nx 24 / ${{ matrix.layout }} / Node ${{ matrix.node }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        layout: [project, package]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['24.22.3']
+        include:
+          - { layout: package, os: ubuntu-latest, node: '22.23.5' }
+          - { layout: package, os: ubuntu-latest, node: '26.15.1' }
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.pack.outputs.id }}
+          merge-multiple: true
+          path: spikes/mesh-v2
+      - run: npm ci --prefix proof/tools --ignore-scripts --strict-peer-deps
+      - run: node --test proof/guard.test.cjs
+      - run: node proof/run.cjs gateway16 plugin.tgz ${{ matrix.layout }}
+      - if: matrix.layout == 'project'
+        run: node proof/run.cjs compose17

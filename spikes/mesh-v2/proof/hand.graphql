@@ -1,0 +1,22 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/link/v1.0")
+  @link(url: "https://specs.apollo.dev/federation/v2.14")
+  @link(
+    url: "https://specs.apollo.dev/connect/v0.4"
+    import: ["@source", "@connect"]
+  )
+  @source(name: "Books", http: { baseURL: "http://books.invalid" })
+
+type Query {
+  featured: Book
+    @connect(
+      source: "Books"
+      http: { GET: "/book" }
+      selection: "title authorId"
+    )
+}
+
+type Book {
+  title: String!
+  authorId: String!
+}
